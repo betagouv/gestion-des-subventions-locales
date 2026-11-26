@@ -18,6 +18,7 @@ from gsl.programmation.tests.factories import (
 )
 
 from ....constants import ProjetStatus
+from ....forms import EnveloppeProjetCreateForm
 from ....models import EnveloppeProjet
 from ....services.enveloppe_projet_services import EnveloppeProjetService
 from ...factories import EnveloppeProjetFactory, ProjetFactory
@@ -85,6 +86,43 @@ def test_retour_en_traitement_depuis_turgot_keeps_the_other_dotation(
     assert dsil.status == status
     assert dsil.date_programmation == date_programmation
     assert dsil.notified_at == notified_at
+
+
+@freeze_time("2026-11-26 08:59:00")
+def test_ajout_de_dotation_depuis_turgot_keeps_the_notified_dotation():
+    projet = ProjetFactory(
+        dossier_ds__ds_state=Dossier.State.ACCEPTE,
+        dossier_ds__ds_date_traitement=DATE_TRAITEMENT,
+        dossier_ds__ds_date_passage_en_instruction=datetime(2026, 5, 1, tzinfo=UTC),
+    )
+    detr = EnveloppeProjetFactory(
+        projet=projet,
+        enveloppe=DetrEnveloppeFactory(
+            perimetre=projet.perimetre, annee=2026
+        ).delegation_root,
+        status=ProjetStatus.ACCEPTED,
+        date_programmation=datetime(2026, 6, 1, tzinfo=UTC),
+        notified_at=DATE_TRAITEMENT,
+    )
+    DsilEnveloppeFactory(perimetre=projet.perimetre, annee=2026)
+    form = EnveloppeProjetCreateForm(
+        data={"annee": 2026, "assiette": "40000"},
+        projet=projet,
+        dotation=Dotation.DSIL,
+        annee=2026,
+        user=CollegueFactory(ds_profile=ProfileFactory()),
+    )
+    assert form.is_valid(), form.errors
+
+    with _dn_repasse_le_dossier_en_instruction():
+        form.save()
+
+    assert projet.is_retour_en_instruction_triggered_by_turgot
+    assert _courante(projet, Dotation.DSIL).status == ProjetStatus.PROCESSING
+    assert _courante(projet, Dotation.DETR) == detr
+    detr.refresh_from_db()
+    assert detr.status == ProjetStatus.ACCEPTED
+    assert detr.notified_at == DATE_TRAITEMENT
 
 
 @AUTRE_DOTATION
