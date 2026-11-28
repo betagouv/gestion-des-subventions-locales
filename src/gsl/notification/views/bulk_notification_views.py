@@ -122,7 +122,8 @@ class NotifyRefusWizard(BaseNotifyWizard):
     )
     MODAL_TITLE = "Notifier les refus et classements sans suite"
     MATOMO_LABEL = "refus_en_masse"
-    modal_id = "notify-refus-modal"
+    MENU_LABEL = "Notifier {count} refus ou classements sans suite"
+    MENU_ICON = "fr-icon-mail-line"
     decision_label = "refusé(s) ou classé(s) sans suite"
 
 
@@ -138,7 +139,8 @@ class NotifyAcceptedWizard(BaseNotifyWizard):
     )
     MODAL_TITLE = "Notifier les acceptations"
     MATOMO_LABEL = "acceptation_en_masse"
-    modal_id = "notify-accepted-modal"
+    MENU_LABEL = "Notifier {count} projets acceptés"
+    MENU_ICON = "fr-icon-mail-line"
     decision_label = "accepté(s)"
 
 

@@ -10,6 +10,7 @@ from django_htmx.http import trigger_client_event
 from formtools.wizard.views import SessionWizardView
 
 from gsl.celery import TASK_PRIORITY_NORMAL
+from gsl.core.bulk_actions import MODAL_ID
 from gsl.core.decorators import htmx_only
 from gsl.notification.forms.bulk_generation import (
     EXPORT_FORMAT_ONE_PDF_ALL,
@@ -60,7 +61,10 @@ class HtmxModalWizardMixin:
     STEPS: tuple[Step, ...] = ()
 
     MODAL_TITLE: str = ""
-    modal_id: str = ""
+    # `{count}` marks where the menu shows the number of selected rows.
+    MENU_LABEL: str = ""
+    MENU_ICON: str = ""
+    modal_id = MODAL_ID
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -91,9 +95,12 @@ class HtmxModalWizardMixin:
     def get_hook_values(self, hook_names: tuple[str, ...]) -> dict:
         return {name: getattr(self, name) for name in hook_names}
 
+    @classmethod
+    def prefix_for(cls, namespace: str) -> str:
+        return f"{cls.action}_{namespace}" if namespace else cls.action
+
     def get_prefix(self, request, *args, **kwargs):
-        namespace = self.get_storage_namespace()
-        return f"{self.action}_{namespace}" if namespace else self.action
+        return self.prefix_for(self.get_storage_namespace())
 
     def get_storage_namespace(self) -> str:
         """
@@ -309,7 +316,8 @@ class GenerateAcceptedDocumentsWizard(BaseGenerateDocumentsWizard):
     )
 
     MODAL_TITLE = "Générer les documents"
-    modal_id = "generate-multiple-modal"
+    MENU_LABEL = "Générer {count} arrêtés et lettres d'acceptation"
+    MENU_ICON = "fr-icon-mail-add-line"
     STATUS_URL_NAME = "gsl_notification:generate-documents-status"
 
     @cached_property
@@ -332,7 +340,8 @@ class GenerateLettreRefusWizard(BaseGenerateDocumentsWizard):
     )
 
     MODAL_TITLE = "Générer les lettres de refus ou de classement sans suite"
-    modal_id = "generate-refus-modal"
+    MENU_LABEL = "Générer {count} lettres de refus ou de classement sans suite"
+    MENU_ICON = "fr-icon-mail-add-line"
     STATUS_URL_NAME = "gsl_notification:generate-refus-documents-status"
 
     document_type = GeneratedDocument.Type.LETTRE_REFUS

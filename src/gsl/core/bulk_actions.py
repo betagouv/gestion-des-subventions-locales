@@ -2,6 +2,9 @@ from dn.sync.models import Dotation
 from gsl.core.decorators import htmx_only
 from gsl.core.exceptions import Http404
 
+# The id of the dialog in gsl_core/_bulk_action_modal.html.
+MODAL_ID = "bulk-action-modal"
+
 # Filled by each app's bulk_actions module, autodiscovered at startup.
 WIZARDS = {}
 WIZARD_VIEWS = {}
