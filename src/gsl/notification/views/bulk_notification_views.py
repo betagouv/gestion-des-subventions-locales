@@ -13,12 +13,12 @@ from gsl.core.matomo_constants import (
     MATOMO_CATEGORY_NOTIFICATION,
 )
 from gsl.core.models import BulkActionsJob
+from gsl.core.tasks import run_bulk_actions_job
 from gsl.notification.forms.bulk_notification import (
     NotifyAcceptedLaunchForm,
     NotifyMessageForm,
     NotifyRefusLaunchForm,
 )
-from gsl.notification.tasks import run_bulk_notification_job
 from gsl.notification.views.generate_document_for_multiple_projets_views import (
     HtmxModalWizardMixin,
     Step,
@@ -94,7 +94,7 @@ class BaseNotifyWizard(HtmxModalWizardMixin, SessionWizardView):
     def done(self, form_list, form_dict, **kwargs):
         launch_form, message_form = form_list
         job = message_form.save(launch_form.cleaned_data["ids"])
-        run_bulk_notification_job.delay(str(job.pk))
+        run_bulk_actions_job.delay(str(job.pk))
         queue_matomo_event(
             self.request,
             MATOMO_CATEGORY_NOTIFICATION,

@@ -282,7 +282,10 @@ class Projet(ProjetDNActionsMixin, BaseModel):
     objects = ProjetManager()
 
     def __str__(self):
-        return f"Projet {self.pk} — Dossier {self.dossier_ds.ds_number}"
+        dossier = self.dossier_ds
+        if dossier.projet_intitule:
+            return f"{dossier.projet_intitule} (dossier {dossier.ds_number})"
+        return f"Dossier {dossier.ds_number}"
 
     def get_absolute_url(self):
         from django.urls import reverse

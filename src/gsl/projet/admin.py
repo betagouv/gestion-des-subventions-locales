@@ -68,7 +68,6 @@ class ProjetAdmin(AllPermsForStaffUser, admin.ModelAdmin):
     list_display = (
         "__str__",
         "is_active",
-        "dossier_ds__projet_intitule",
         "get_status_display",
         "dossier_departement",
         "dotations",

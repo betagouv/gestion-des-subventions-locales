@@ -5,9 +5,28 @@ from celery import shared_task
 from django.db.models import OuterRef, Subquery
 
 from dn.sync.models import Profile
-from gsl.core.models import Collegue
+from gsl.core.bulk_actions import JOB_HANDLERS
+from gsl.core.models import BulkActionsJob, BulkItemError, Collegue
 
 logger = logging.getLogger(__name__)
+
+
+@shared_task
+def run_bulk_actions_job(job_id: str) -> None:
+    """
+    Processes every object of `job` one at a time, so a failure on one is
+    recorded in the report and the next one is attempted.
+    """
+    job = BulkActionsJob.objects.select_related("created_by").get(pk=job_id)
+    handler = JOB_HANDLERS[job.action]
+    with job.running():
+        for obj in handler.objects(job):
+            try:
+                handler.process(job, obj)
+            except BulkItemError as exc:
+                job.record_error(obj.pk, str(obj), str(exc))
+            else:
+                job.record_success()
 
 
 @shared_task
