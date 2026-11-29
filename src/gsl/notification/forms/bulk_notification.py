@@ -2,8 +2,8 @@ from django import forms
 from django.db.models import Prefetch
 from dsfr.forms import DsfrBaseForm
 
+from gsl.core.forms import CommaSeparatedModelMultipleChoiceField
 from gsl.core.models import BulkActionsJob
-from gsl.notification.forms.bulk_generation import EnveloppeProjetMultipleChoiceField
 from gsl.programmation.constants import BulkAction
 from gsl.projet.constants import NotificationStatus, ProjetStatus
 from gsl.projet.models import EnveloppeProjet
@@ -17,7 +17,7 @@ class BaseNotifyLaunchForm(DsfrBaseForm, forms.Form):
 
     action: BulkAction
     notified_statuses: tuple[ProjetStatus, ...]
-    ids = EnveloppeProjetMultipleChoiceField(
+    ids = CommaSeparatedModelMultipleChoiceField(
         queryset=EnveloppeProjet.objects.none(),
         required=False,
     )
