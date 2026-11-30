@@ -1,6 +1,6 @@
-{% load gsl_filters simulation_filters %}
+{% load gsl_filters simulation_filters bulk_action_tags %}
 
-{% with row_url=simu.get_absolute_url actions=simu|bulk_actions %}
+{% with row_url=simu.get_absolute_url actions=simu|bulk_actions:"simulation" %}
     <tr id="simulation-{{ simu.pk }}"
         hx-swap-oob="true"
         {% if enveloppe_projet.other_dotations_in_the_same_campagne|length > 0 %}class="gsl-projet-table__row--double-dotation"{% endif %}>

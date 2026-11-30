@@ -41,6 +41,7 @@ from ..resources import (
     DsilSimulationProjetResource,
 )
 from ..table_columns import SIMULATION_TABLE_COLUMNS
+from .bulk_status_views import BulkStatusWizard
 
 
 class SimulationListView(ListView):
@@ -136,6 +137,10 @@ class SimulationDetailView(FilterSkiplinksMixin, SingleObjectMixin, FilterView):
                 "bulk_status_choices": [
                     status for status, _ in SimulationProjet.STATUS_CHOICES
                 ],
+                "bulk_status_action": BulkStatusWizard.action,
+                "bulk_status_prefix": BulkStatusWizard.prefix_for(
+                    simulation.enveloppe.dotation
+                ),
                 "title": f"{simulation.enveloppe.dotation} {simulation.enveloppe.annee} – {simulation.title}",
                 "status_summary": simulation.get_projet_status_summary(),
                 "enveloppe": simulation.enveloppe,

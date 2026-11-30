@@ -1,9 +1,14 @@
+from html import unescape
+from unittest import mock
+
 import pytest
 from django.contrib.messages import get_messages
 from django.urls import reverse
 from django.utils import timezone
 
 from dn.sync.models import Dotation
+from gsl.core.bulk_actions import LAUNCH_TEMPLATE
+from gsl.core.models import BulkActionsJob
 from gsl.core.tests.factories import (
     ClientWithLoggedUserFactory,
     CollegueFactory,
@@ -14,7 +19,7 @@ from gsl.programmation.tests.factories import DetrEnveloppeFactory
 from gsl.projet.constants import ProjetStatus
 from gsl.projet.tests.factories import EnveloppeProjetFactory
 
-from ...models import SimulationProjet
+from ...models import BULK_STATUS_ACTION, SimulationProjet
 from ..factories import (
     SimulationFactory,
     SimulationProjetFactory,
@@ -55,10 +60,36 @@ def _make_simu_projet(collegue, simulation, **kwargs):
     return make_detr_simu_projet(collegue.perimetre, simulation, **kwargs)
 
 
-def _bulk_url(status):
-    return reverse(
-        "simulation:simulation-projet-bulk-update-simulation-status", args=[status]
-    )
+PREFIX = f"{BULK_STATUS_ACTION}_{Dotation.DETR}"
+
+
+def _bulk_url():
+    return reverse("bulk-action", args=[Dotation.DETR, BULK_STATUS_ACTION])
+
+
+def _bulk_post(client, data):
+    return client.post(_bulk_url(), data=data, headers={"HX-Request": "true"})
+
+
+def _launch_data(simulation, status, ids):
+    return {
+        f"{PREFIX}-current_step": "launch",
+        "launch-simulation": simulation.pk,
+        "launch-target_status": status,
+        "launch-ids": ids,
+    }
+
+
+def _bulk_launch(client, simulation, status, ids):
+    return _bulk_post(client, _launch_data(simulation, status, ids))
+
+
+def _bulk_confirm(client):
+    return _bulk_post(client, {f"{PREFIX}-current_step": "confirm"})
+
+
+def _content(response):
+    return " ".join(unescape(response.content.decode()).split())
 
 
 def test_bulk_status_update_marks_all_selected_rows(
@@ -68,14 +99,17 @@ def test_bulk_status_update_marks_all_selected_rows(
     sp2 = _make_simu_projet(collegue, simulation)
     sp3 = _make_simu_projet(collegue, simulation)
 
-    response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED),
-        data={"simulation_projet_ids": f"{sp1.id},{sp2.id},{sp3.id}"},
-        headers={"HX-Request": "true"},
+    _bulk_launch(
+        client_with_user_logged,
+        simulation,
+        SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
+        f"{sp1.id},{sp2.id},{sp3.id}",
     )
+    response = _bulk_confirm(client_with_user_logged)
 
     assert response.status_code == 200
-    assert "HX-Redirect" in response.headers
+    job = BulkActionsJob.objects.get()
+    assert reverse("bulk-action-progress", args=[job.pk]) in _content(response)
     for sp in (sp1, sp2, sp3):
         sp.refresh_from_db()
         assert sp.status == SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED
@@ -104,13 +138,15 @@ def test_bulk_status_update_rejects_ids_outside_user_perimeter(
         simulation=other_simulation,
     )
 
-    response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED),
-        data={"simulation_projet_ids": f"{mine.id},{outside.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client_with_user_logged,
+        simulation,
+        SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
+        f"{mine.id},{outside.id}",
     )
 
-    assert response.status_code == 404
+    assert response.templates[0].name == LAUNCH_TEMPLATE
+    assert response.context["form"].has_error("ids")
     mine.refresh_from_db()
     assert mine.status == SimulationProjet.STATUS_PROCESSING
 
@@ -124,14 +160,12 @@ def test_bulk_status_update_to_refused_or_dismissed_commits_directly(
 ):
     sp = _make_simu_projet(collegue, simulation)
 
-    response = client_with_user_logged.post(
-        _bulk_url(target_status),
-        data={"simulation_projet_ids": f"{sp.id}"},
-        headers={"HX-Request": "true"},
-    )
+    _bulk_launch(client_with_user_logged, simulation, target_status, f"{sp.id}")
+    response = _bulk_confirm(client_with_user_logged)
 
     assert response.status_code == 200
-    assert "HX-Redirect" in response.headers
+    job = BulkActionsJob.objects.get()
+    assert reverse("bulk-action-progress", args=[job.pk]) in _content(response)
     sp.refresh_from_db()
     assert sp.status == target_status
 
@@ -162,14 +196,12 @@ def test_bulk_status_update_switches_between_refused_and_dismissed(
         simu_status=initial_status,
     )
 
-    response = client_with_user_logged.post(
-        _bulk_url(target_status),
-        data={"simulation_projet_ids": f"{sp.id}"},
-        headers={"HX-Request": "true"},
-    )
+    _bulk_launch(client_with_user_logged, simulation, target_status, f"{sp.id}")
+    response = _bulk_confirm(client_with_user_logged)
 
     assert response.status_code == 200
-    assert "HX-Redirect" in response.headers
+    job = BulkActionsJob.objects.get()
+    assert reverse("bulk-action-progress", args=[job.pk]) in _content(response)
     sp.refresh_from_db()
     assert sp.status == target_status
 
@@ -179,13 +211,12 @@ def test_bulk_status_update_rejects_truly_invalid_status(
 ):
     sp = _make_simu_projet(collegue, simulation)
 
-    response = client_with_user_logged.post(
-        _bulk_url("not_a_real_status"),
-        data={"simulation_projet_ids": f"{sp.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client_with_user_logged, simulation, "not_a_real_status", f"{sp.id}"
     )
 
-    assert response.status_code == 404
+    assert response.templates[0].name == LAUNCH_TEMPLATE
+    assert response.context["form"].has_error("target_status")
     sp.refresh_from_db()
     assert sp.status == SimulationProjet.STATUS_PROCESSING
 
@@ -196,18 +227,16 @@ def test_bulk_status_update_to_accepted_returns_confirmation_modal(
     sp1 = _make_simu_projet(collegue, simulation)
     sp2 = _make_simu_projet(collegue, simulation)
 
-    response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_ACCEPTED),
-        data={"simulation_projet_ids": f"{sp1.id},{sp2.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client_with_user_logged,
+        simulation,
+        SimulationProjet.STATUS_ACCEPTED,
+        f"{sp1.id},{sp2.id}",
     )
 
     assert response.status_code == 200
     assert response.headers.get("HX-Refresh") != "true"
-    assert b"bulk-status-confirm-modal" in response.content
-    assert b"Lancer le traitement" in response.content
-    from gsl.core.models import BulkActionsJob
-
+    assert "Vous allez passer 2 projets au statut" in _content(response)
     assert BulkActionsJob.objects.count() == 0
     for sp in (sp1, sp2):
         sp.refresh_from_db()
@@ -225,18 +254,19 @@ def test_bulk_status_update_to_pending_returns_confirmation_modal_if_any_row_is_
         simu_status=SimulationProjet.STATUS_ACCEPTED,
     )
 
-    response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED),
-        data={"simulation_projet_ids": f"{pending.id},{accepted.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client_with_user_logged,
+        simulation,
+        SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
+        f"{pending.id},{accepted.id}",
     )
 
     assert response.status_code == 200
     assert response.headers.get("HX-Refresh") != "true"
-    assert b"bulk-status-confirm-modal" in response.content
+    assert "Vous allez passer 2 projets au statut" in _content(response)
 
 
-def test_bulk_status_update_rejects_notified_projets(
+def test_bulk_status_update_skips_notified_projets(
     client_with_user_logged, collegue, simulation
 ):
     sp_ok = _make_simu_projet(
@@ -254,32 +284,34 @@ def test_bulk_status_update_rejects_notified_projets(
     sp_notified.enveloppe_projet.notified_at = timezone.now()
     sp_notified.enveloppe_projet.save()
 
-    response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED),
-        data={"simulation_projet_ids": f"{sp_ok.id},{sp_notified.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client_with_user_logged,
+        simulation,
+        SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
+        f"{sp_ok.id},{sp_notified.id}",
     )
 
-    assert response.status_code == 404
+    assert "1 projet de la sélection a été notifié" in _content(response)
+    with mock.patch(
+        "gsl.projet.models.enveloppe_projet.DsService.update_ds_annotations_for_one_dotation"
+    ):
+        _bulk_confirm(client_with_user_logged)
     sp_ok.refresh_from_db()
     sp_notified.refresh_from_db()
-    assert sp_ok.status == SimulationProjet.STATUS_ACCEPTED
+    assert sp_ok.status == SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED
     assert sp_notified.status == SimulationProjet.STATUS_ACCEPTED
 
 
 def test_bulk_status_update_empty_selection_shows_error(
     client_with_user_logged, simulation
 ):
-    response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_PROCESSING),
-        data={"simulation_projet_ids": ""},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client_with_user_logged, simulation, SimulationProjet.STATUS_PROCESSING, ""
     )
 
     assert response.status_code == 200
-    msgs = list(get_messages(response.wsgi_request))
-    assert len(msgs) == 1
-    assert "Aucun projet" in msgs[0].message
+    assert response.templates[0].name == LAUNCH_TEMPLATE
+    assert "Aucun projet" in _content(response)
 
 
 def test_bulk_status_update_requires_htmx(
@@ -287,8 +319,10 @@ def test_bulk_status_update_requires_htmx(
 ):
     sp = _make_simu_projet(collegue, simulation)
     response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED),
-        data={"simulation_projet_ids": f"{sp.id}"},
+        _bulk_url(),
+        data=_launch_data(
+            simulation, SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED, f"{sp.id}"
+        ),
     )
     assert response.status_code == 400
 
@@ -306,25 +340,25 @@ def test_preflight_to_accepted_with_missing_assiette_returns_preflight_modal(
     sp_blocked.enveloppe_projet.assiette = None
     sp_blocked.enveloppe_projet.save()
 
-    response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_ACCEPTED),
-        data={"simulation_projet_ids": f"{sp_ok.id},{sp_blocked.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client_with_user_logged,
+        simulation,
+        SimulationProjet.STATUS_ACCEPTED,
+        f"{sp_ok.id},{sp_blocked.id}",
     )
 
     assert response.status_code == 200
-    assert b"bulk-status-confirm-modal" in response.content
-    assert (
-        "L'assiette subventionnable n'est pas définie pour 1 projet.".encode()
-        in response.content
-    )
+    assert "Vous allez passer 1 projet au statut" in _content(response)
+    assert "L'assiette subventionnable est manquante." in _content(response)
     sp_ok.refresh_from_db()
     sp_blocked.refresh_from_db()
     assert sp_ok.status == SimulationProjet.STATUS_PROCESSING
     assert sp_blocked.status == SimulationProjet.STATUS_PROCESSING
-    assert b"simulation_projet_ids" in response.content
-    assert f'value="{sp_ok.id}"'.encode() in response.content
-    assert f'value="{sp_blocked.id}"'.encode() not in response.content
+    with mock.patch(
+        "gsl.projet.models.enveloppe_projet.DsService.update_ds_annotations_for_one_dotation"
+    ):
+        _bulk_confirm(client_with_user_logged)
+    assert BulkActionsJob.objects.get().object_ids == [sp_ok.id]
 
 
 def test_preflight_to_accepted_with_all_rows_blocked_returns_error_modal(
@@ -334,10 +368,11 @@ def test_preflight_to_accepted_with_all_rows_blocked_returns_error_modal(
     sp.enveloppe_projet.assiette = None
     sp.enveloppe_projet.save()
 
-    response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_ACCEPTED),
-        data={"simulation_projet_ids": f"{sp.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client_with_user_logged,
+        simulation,
+        SimulationProjet.STATUS_ACCEPTED,
+        f"{sp.id}",
     )
 
     assert response.status_code == 200
@@ -354,35 +389,31 @@ def test_preflight_to_accepted_without_ds_id_returns_error_modal(
     client = ClientWithLoggedUserFactory(user)
     sp = _make_simu_projet(user, simulation)
 
-    response = client.post(
-        _bulk_url(SimulationProjet.STATUS_ACCEPTED),
-        data={"simulation_projet_ids": f"{sp.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client, simulation, SimulationProjet.STATUS_ACCEPTED, f"{sp.id}"
     )
 
     assert response.status_code == 200
-    assert "Droits utilisateurs manquants".encode() in response.content
+    assert "pas relié à un profil Démarches Numériques" in _content(response)
     sp.refresh_from_db()
     assert sp.status == SimulationProjet.STATUS_PROCESSING
 
 
-def test_preflight_without_ds_id_but_no_dn_target_commits_directly(
+def test_preflight_without_ds_id_and_no_dn_target_returns_error(
     perimetre_departemental, simulation
 ):
     user = CollegueFactory(perimetre=perimetre_departemental)
     client = ClientWithLoggedUserFactory(user)
     sp = _make_simu_projet(user, simulation)
 
-    response = client.post(
-        _bulk_url(SimulationProjet.STATUS_PROVISIONALLY_REFUSED),
-        data={"simulation_projet_ids": f"{sp.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client, simulation, SimulationProjet.STATUS_PROVISIONALLY_REFUSED, f"{sp.id}"
     )
 
     assert response.status_code == 200
-    assert "HX-Redirect" in response.headers
+    assert "pas relié à un profil Démarches Numériques" in _content(response)
     sp.refresh_from_db()
-    assert sp.status == SimulationProjet.STATUS_PROVISIONALLY_REFUSED
+    assert sp.status == SimulationProjet.STATUS_PROCESSING
 
 
 def test_preflight_montant_exceeds_assiette_blocks_row(
@@ -395,18 +426,16 @@ def test_preflight_montant_exceeds_assiette_blocks_row(
     sp_blocked.montant = 5000
     sp_blocked.save()
 
-    response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_ACCEPTED),
-        data={"simulation_projet_ids": f"{sp_ok.id},{sp_blocked.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client_with_user_logged,
+        simulation,
+        SimulationProjet.STATUS_ACCEPTED,
+        f"{sp_ok.id},{sp_blocked.id}",
     )
 
     assert response.status_code == 200
-    assert b"bulk-status-confirm-modal" in response.content
-    assert (
-        "Le montant accordé est supérieur à l'assiette subventionnable pour 1 projet.".encode()
-        in response.content
-    )
+    assert "Vous allez passer 1 projet au statut" in _content(response)
+    assert "est inférieure au montant accordé" in _content(response)
 
 
 def test_preflight_groups_blockers_by_reason(
@@ -422,20 +451,15 @@ def test_preflight_groups_blockers_by_reason(
     sp_exceeds.montant = 5000
     sp_exceeds.save()
 
-    response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_ACCEPTED),
-        data={"simulation_projet_ids": f"{sp_ok.id},{sp_missing.id},{sp_exceeds.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client_with_user_logged,
+        simulation,
+        SimulationProjet.STATUS_ACCEPTED,
+        f"{sp_ok.id},{sp_missing.id},{sp_exceeds.id}",
     )
 
-    assert (
-        "L'assiette subventionnable n'est pas définie pour 1 projet.".encode()
-        in response.content
-    )
-    assert (
-        "Le montant accordé est supérieur à l'assiette subventionnable pour 1 projet.".encode()
-        in response.content
-    )
+    assert "L'assiette subventionnable est manquante." in _content(response)
+    assert "est inférieure au montant accordé" in _content(response)
 
 
 def test_preflight_with_no_blockers_falls_through_to_confirm_modal(
@@ -444,15 +468,16 @@ def test_preflight_with_no_blockers_falls_through_to_confirm_modal(
     sp1 = _make_simu_projet(collegue, simulation)
     sp2 = _make_simu_projet(collegue, simulation)
 
-    response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_ACCEPTED),
-        data={"simulation_projet_ids": f"{sp1.id},{sp2.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client_with_user_logged,
+        simulation,
+        SimulationProjet.STATUS_ACCEPTED,
+        f"{sp1.id},{sp2.id}",
     )
 
     assert response.status_code == 200
-    assert b"bulk-status-confirm-modal" in response.content
-    assert b"Lancer le traitement" in response.content
+    assert "Vous allez passer 2 projets au statut" in _content(response)
+    assert b"Modifier</button>" in response.content
     assert b"ne peut pas" not in response.content
     assert b"ne peuvent pas" not in response.content
 
@@ -465,13 +490,14 @@ def test_preflight_modal_for_dn_target_posts_to_job_start(
     sp_blocked.enveloppe_projet.assiette = None
     sp_blocked.enveloppe_projet.save()
 
-    response = client_with_user_logged.post(
-        _bulk_url(SimulationProjet.STATUS_ACCEPTED),
-        data={"simulation_projet_ids": f"{sp_ok.id},{sp_blocked.id}"},
-        headers={"HX-Request": "true"},
+    response = _bulk_launch(
+        client_with_user_logged,
+        simulation,
+        SimulationProjet.STATUS_ACCEPTED,
+        f"{sp_ok.id},{sp_blocked.id}",
     )
 
-    assert reverse("simulation:bulk-status-job-start").encode() in response.content
+    assert _bulk_url().encode() in response.content
 
 
 def test_preflight_survivors_posted_back_commits_via_async_job(
@@ -479,16 +505,17 @@ def test_preflight_survivors_posted_back_commits_via_async_job(
 ):
     sp_ok = _make_simu_projet(collegue, simulation)
 
-    response = client_with_user_logged.post(
-        reverse("simulation:bulk-status-job-start"),
-        data={
-            "simulation": simulation.pk,
-            "target_status": SimulationProjet.STATUS_ACCEPTED,
-            "simulation_projet_ids": f"{sp_ok.id}",
-        },
-        headers={"HX-Request": "true"},
+    _bulk_launch(
+        client_with_user_logged,
+        simulation,
+        SimulationProjet.STATUS_ACCEPTED,
+        f"{sp_ok.id}",
     )
+    with mock.patch(
+        "gsl.projet.models.enveloppe_projet.DsService.update_ds_annotations_for_one_dotation"
+    ):
+        response = _bulk_confirm(client_with_user_logged)
 
     # Smoke test that the async path accepts the survivors list produced by
-    # the preflight modal. Full job coverage lives in test_bulk_status_job_views.
+    # the preflight step. Full job coverage lives in test_bulk_status_job_views.
     assert response.status_code in (200, 204)

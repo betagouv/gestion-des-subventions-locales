@@ -1,19 +1,16 @@
-from django.shortcuts import render
-from django.utils.decorators import method_decorator
-from django.views.generic import DetailView
-from django_htmx.http import trigger_client_event
 from formtools.wizard.views import SessionWizardView
 
-from dn.sync.models import Dotation
-from gsl.core.bulk_actions import LAUNCH_TEMPLATE, HtmxModalWizardMixin, Step
-from gsl.core.decorators import htmx_only
-from gsl.core.exceptions import Http404
+from gsl.core.bulk_actions import (
+    LAUNCH_TEMPLATE,
+    HtmxModalWizardMixin,
+    Step,
+    render_progress,
+)
 from gsl.core.matomo import queue_matomo_event
 from gsl.core.matomo_constants import (
     MATOMO_ACTION_ENVOI_DN,
     MATOMO_CATEGORY_NOTIFICATION,
 )
-from gsl.core.models import BulkActionsJob
 from gsl.core.tasks import run_bulk_actions_job
 from gsl.notification.forms.bulk_notification import (
     NotifyAcceptedLaunchForm,
@@ -22,7 +19,6 @@ from gsl.notification.forms.bulk_notification import (
 )
 
 TEMPLATES = "gsl_notification/modal/bulk_notification/"
-PROGRESS_TEMPLATE = TEMPLATES + "progress_step.html"
 LAUNCH_FORM_KWARGS = ("user", "dotation")
 
 
@@ -36,17 +32,6 @@ MESSAGE = Step(
 )
 
 
-class DotationMixin:
-    def dispatch(self, request, *args, **kwargs):
-        if kwargs.get("dotation") not in Dotation.values:
-            raise Http404(user_message="Dotation inconnue")
-        return super().dispatch(request, *args, **kwargs)
-
-    @property
-    def dotation(self) -> str:
-        return self.kwargs["dotation"]
-
-
 class BaseNotifyWizard(HtmxModalWizardMixin, SessionWizardView):
     """
     Notifies DN of the decision on the checked projets, all with the same
@@ -56,6 +41,7 @@ class BaseNotifyWizard(HtmxModalWizardMixin, SessionWizardView):
     page. It is only ever rendered when resolving the checked projets fails.
     """
 
+    PAGE = "programmation"
     MATOMO_LABEL: str
 
     @property
@@ -97,13 +83,7 @@ class BaseNotifyWizard(HtmxModalWizardMixin, SessionWizardView):
             MATOMO_ACTION_ENVOI_DN,
             f"{self.MATOMO_LABEL}:{job.total}",
         )
-        context = {
-            "job": job,
-            "dotation": self.dotation,
-            "modal_id": self.modal_id,
-            "modal_title": self.MODAL_TITLE,
-        }
-        return render(self.request, PROGRESS_TEMPLATE, context)
+        return render_progress(self.request, job)
 
 
 class NotifyRefusWizard(BaseNotifyWizard):
@@ -138,40 +118,3 @@ class NotifyAcceptedWizard(BaseNotifyWizard):
     MENU_LABEL = "Notifier {count} projets acceptés"
     MENU_ICON = "fr-icon-mail-line"
     decision_label = "accepté(s)"
-
-
-WIZARDS_BY_ACTION = {
-    wizard.action: wizard for wizard in (NotifyRefusWizard, NotifyAcceptedWizard)
-}
-
-
-@method_decorator(htmx_only, name="dispatch")
-class NotifyProgressView(DotationMixin, DetailView):
-    """Polled while the job is running, then renders its report."""
-
-    model = BulkActionsJob
-    template_name = PROGRESS_TEMPLATE
-    context_object_name = "job"
-
-    def get_queryset(self):
-        return BulkActionsJob.objects.filter(
-            action__in=WIZARDS_BY_ACTION, created_by=self.request.user
-        )
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        wizard = WIZARDS_BY_ACTION[self.object.action]
-        context.update(
-            {
-                "dotation": self.dotation,
-                "modal_id": wizard.modal_id,
-                "modal_title": wizard.MODAL_TITLE,
-            }
-        )
-        return context
-
-    def render_to_response(self, context, **response_kwargs):
-        response = super().render_to_response(context, **response_kwargs)
-        if self.object.is_unfinished:
-            return response
-        return trigger_client_event(response, BulkActionsJob.DONE_EVENT)

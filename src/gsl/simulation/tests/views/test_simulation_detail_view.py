@@ -300,7 +300,7 @@ class TestNotifiedProjectDisplayOnSimulationTable:
         assert f"edit-montant/{simu.id}/" in content
         # Should be selectable for the bulk status change
         assert re.search(
-            rf'id="bulk-status-checkbox-{simu.id}"[^>]*data-actions="change_status"',
+            rf'id="bulk-status-checkbox-{simu.id}"[^>]*data-actions="simulation_status"',
             content,
         )
 

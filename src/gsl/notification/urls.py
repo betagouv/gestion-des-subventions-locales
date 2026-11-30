@@ -1,7 +1,6 @@
 from django.urls import path, register_converter
 
 from gsl.notification.converters import GeneratedDocumentTypeConverter
-from gsl.notification.views.bulk_notification_views import NotifyProgressView
 from gsl.notification.views.generate_document_for_multiple_projets_views import (
     GenerateAcceptedDocumentsStatusView,
     GenerateLettreRefusStatusView,
@@ -85,11 +84,6 @@ urlpatterns = [
         "<str:dotation>/generer-refus/status/<uuid:job_id>/",
         GenerateLettreRefusStatusView.as_view(),
         name="generate-refus-documents-status",
-    ),
-    path(
-        "<str:dotation>/notifier/progress/<uuid:pk>/",
-        NotifyProgressView.as_view(),
-        name="notify-progress",
     ),
     # Modal HTMX - import des documents signés
     path(

@@ -324,12 +324,11 @@ def test_progress_of_a_done_job_renders_its_report_and_tells_the_page(
     job = BulkActionsJob.objects.get()
 
     response = client.get(
-        reverse("gsl_notification:notify-progress", args=[Dotation.DETR, job.pk]),
-        **HTMX_HEADERS,
+        reverse("bulk-action-progress", args=[job.pk]), **HTMX_HEADERS
     )
 
     content = response.content.decode()
-    assert "1 projet notifié" in content
+    assert "1 projet traité avec succès" in content
     assert "hx-trigger" not in content
     assert BulkActionsJob.DONE_EVENT in response["HX-Trigger"]
 
@@ -343,8 +342,7 @@ def test_progress_of_another_user_job_is_not_found(client, make_enveloppe_projet
     )
 
     response = client.get(
-        reverse("gsl_notification:notify-progress", args=[Dotation.DETR, job.pk]),
-        **HTMX_HEADERS,
+        reverse("bulk-action-progress", args=[job.pk]), **HTMX_HEADERS
     )
 
     assert response.status_code == 404

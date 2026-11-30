@@ -1,16 +1,20 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from django.shortcuts import get_object_or_404, render
 from django.utils.functional import classproperty
+from django_htmx.http import trigger_client_event
 
 from dn.sync.models import Dotation
 from gsl.core.decorators import htmx_only
 from gsl.core.exceptions import Http404
+from gsl.core.models import BulkActionsJob
 from gsl.programmation.constants import BulkAction
 
 # The id of the dialog in gsl_core/_bulk_action_modal.html.
 MODAL_ID = "bulk-action-modal"
 LAUNCH_TEMPLATE = "gsl_core/modal_wizard/launch.html"
+PROGRESS_TEMPLATE = "gsl_core/modal_wizard/progress.html"
 
 
 @dataclass(frozen=True)
@@ -43,6 +47,8 @@ class HtmxModalWizardMixin:
 
     STEPS: tuple[Step, ...] = ()
 
+    # The page whose menu and table rows offer the action.
+    PAGE: str = ""
     MODAL_TITLE: str = ""
     # `{count}` marks where the menu shows the number of selected rows.
     MENU_LABEL: str = ""
@@ -171,6 +177,10 @@ def register_job(handler: JobHandler, *actions):
         JOB_HANDLERS[action] = handler
 
 
+def wizards_for(page: str) -> dict:
+    return {action: wizard for action, wizard in WIZARDS.items() if wizard.PAGE == page}
+
+
 @htmx_only
 def bulk_action_wizard(request, dotation, action):
     if dotation not in Dotation.values:
@@ -178,3 +188,23 @@ def bulk_action_wizard(request, dotation, action):
     if action not in WIZARD_VIEWS:
         raise Http404(user_message="Action inconnue")
     return WIZARD_VIEWS[action](request, dotation=dotation)
+
+
+def render_progress(request, job: BulkActionsJob):
+    """The job's progress while it runs, then its report. Each response is
+    polled again until the job is done."""
+    context = {
+        "job": job,
+        "modal_id": MODAL_ID,
+        "modal_title": WIZARDS[job.action].MODAL_TITLE,
+    }
+    response = render(request, PROGRESS_TEMPLATE, context)
+    if not job.is_unfinished:
+        response = trigger_client_event(response, BulkActionsJob.DONE_EVENT)
+    return response
+
+
+@htmx_only
+def bulk_action_progress(request, pk):
+    job = get_object_or_404(BulkActionsJob, pk=pk, created_by=request.user)
+    return render_progress(request, job)
