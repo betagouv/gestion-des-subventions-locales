@@ -15,6 +15,7 @@ from gsl.programmation.constants import BulkAction
 MODAL_ID = "bulk-action-modal"
 LAUNCH_TEMPLATE = "gsl_core/modal_wizard/launch.html"
 PROGRESS_TEMPLATE = "gsl_core/modal_wizard/progress.html"
+DONE_TEMPLATE = "gsl_core/modal_wizard/done.html"
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,8 @@ class HtmxModalWizardMixin:
     # `{count}` marks where the menu shows the number of selected rows.
     MENU_LABEL: str = ""
     MENU_ICON: str = ""
+    # Rendered once the job is done.
+    DONE_TEMPLATE: str = DONE_TEMPLATE
     modal_id = MODAL_ID
 
     def __init_subclass__(cls, **kwargs):
@@ -83,6 +86,12 @@ class HtmxModalWizardMixin:
 
     def get_hook_values(self, hook_names: tuple[str, ...]) -> dict:
         return {name: getattr(self, name) for name in hook_names}
+
+    @classmethod
+    def get_job_context(cls, job) -> dict:
+        """Extra context of the templates rendered from the job alone, once the
+        wizard is done: its progress, then its done template."""
+        return {}
 
     @classmethod
     def prefix_for(cls, namespace: str) -> str:
@@ -153,11 +162,13 @@ class JobHandler:
     """
     How a BulkActionsJob processes its objects, one at a time:
     - objects(job): the queryset to process, in order,
-    - process(job, obj): raises BulkItemError when obj fails.
+    - process(job, obj): raises BulkItemError when obj fails,
+    - finalize(job): optional, run once every object is processed.
     """
 
     objects: Callable
     process: Callable
+    finalize: Callable | None = None
 
 
 # Filled by each app's bulk_actions module, autodiscovered at startup.
@@ -166,15 +177,11 @@ WIZARD_VIEWS = {}
 JOB_HANDLERS = {}
 
 
-def register(*wizards):
-    for wizard in wizards:
-        WIZARDS[wizard.action] = wizard
-        WIZARD_VIEWS[wizard.action] = wizard.as_view()
-
-
-def register_job(handler: JobHandler, *actions):
-    for action in actions:
-        JOB_HANDLERS[action] = handler
+def register(wizard, job_handler: JobHandler | None = None):
+    WIZARDS[wizard.action] = wizard
+    WIZARD_VIEWS[wizard.action] = wizard.as_view()
+    if job_handler is not None:
+        JOB_HANDLERS[wizard.action] = job_handler
 
 
 def wizards_for(page: str) -> dict:
@@ -191,17 +198,19 @@ def bulk_action_wizard(request, dotation, action):
 
 
 def render_progress(request, job: BulkActionsJob):
-    """The job's progress while it runs, then its report. Each response is
-    polled again until the job is done."""
+    """The job's progress while it runs, polled again until the job is done,
+    then the wizard's done template."""
+    wizard = WIZARDS[job.action]
     context = {
         "job": job,
         "modal_id": MODAL_ID,
-        "modal_title": WIZARDS[job.action].MODAL_TITLE,
+        "modal_title": wizard.MODAL_TITLE,
+        **wizard.get_job_context(job),
     }
-    response = render(request, PROGRESS_TEMPLATE, context)
-    if not job.is_unfinished:
-        response = trigger_client_event(response, BulkActionsJob.DONE_EVENT)
-    return response
+    if job.is_unfinished:
+        return render(request, PROGRESS_TEMPLATE, context)
+    response = render(request, wizard.DONE_TEMPLATE, context)
+    return trigger_client_event(response, BulkActionsJob.DONE_EVENT)
 
 
 @htmx_only

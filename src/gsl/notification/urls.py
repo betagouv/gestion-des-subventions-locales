@@ -1,10 +1,6 @@
 from django.urls import path, register_converter
 
 from gsl.notification.converters import GeneratedDocumentTypeConverter
-from gsl.notification.views.generate_document_for_multiple_projets_views import (
-    GenerateAcceptedDocumentsStatusView,
-    GenerateLettreRefusStatusView,
-)
 from gsl.notification.views.import_views import (
     ImportDocumentsModalView,
     ImportJobProgressView,
@@ -73,17 +69,6 @@ urlpatterns = [
         "document/<int:document_id>/delete/",
         DeleteGeneratedDocumentView.as_view(),
         name="delete-document",
-    ),
-    # Modal HTMX - suivi des actions en masse
-    path(
-        "<str:dotation>/generer/status/<uuid:job_id>/",
-        GenerateAcceptedDocumentsStatusView.as_view(),
-        name="generate-documents-status",
-    ),
-    path(
-        "<str:dotation>/generer-refus/status/<uuid:job_id>/",
-        GenerateLettreRefusStatusView.as_view(),
-        name="generate-refus-documents-status",
     ),
     # Modal HTMX - import des documents signés
     path(

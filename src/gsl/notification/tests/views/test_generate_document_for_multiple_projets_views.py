@@ -12,20 +12,15 @@ from django.utils.text import slugify
 from freezegun import freeze_time
 
 from dn.sync.models import Dotation
+from gsl.core.models import BulkActionsJob
 from gsl.core.tests.factories import (
     ClientWithLoggedUserFactory,
     CollegueFactory,
     PerimetreFactory,
 )
-from gsl.notification.forms.bulk_generation import (
-    ARRETE_ET_LETTRE,
-    EXPORT_FORMAT_ONE_PDF_ALL,
-    EXPORT_FORMAT_ONE_PDF_ALL_GROUPED,
-    EXPORT_FORMAT_ONE_PDF_PER_DOC,
-    EXPORT_FORMAT_ONE_PDF_PER_PROJECT,
-    GenerateDocumentsModeleSelectionForm,
-)
-from gsl.notification.models import ExportJob, GeneratedDocument
+from gsl.notification.exports import ARRETE_ET_LETTRE, ExportFormat
+from gsl.notification.forms.bulk_generation import GenerateDocumentsModeleSelectionForm
+from gsl.notification.models import GeneratedDocument
 from gsl.notification.tests.factories import (
     LettreNotificationFactory,
     ModeleArreteFactory,
@@ -105,13 +100,10 @@ def _wizard_url(dotation=Dotation.DETR):
     return reverse("bulk-action", args=[dotation, "generate_accepted"])
 
 
-def _status_url(dotation, job_id):
+def _status_url(job):
     from django.urls import reverse
 
-    return reverse(
-        "gsl_notification:generate-documents-status",
-        kwargs={"dotation": dotation, "job_id": job_id},
-    )
+    return reverse("bulk-action-progress", args=[job.pk])
 
 
 def _wizard_step_data(current_step, fields, prefix=WIZARD_PREFIX_DETR):
@@ -412,7 +404,7 @@ def _drive_through_format_step(
     *,
     document_type=GeneratedDocument.Type.LETTRE,
     modele_selection_fields,
-    export_format=EXPORT_FORMAT_ONE_PDF_PER_DOC,
+    export_format=ExportFormat.PER_DOCUMENT,
     dotation=Dotation.DETR,
 ):
     """Walk the wizard from launch through a format-step submit.
@@ -461,8 +453,8 @@ def _post_create_step_raw(client, dotation=Dotation.DETR):
 def _post_create_step(client, dotation=Dotation.DETR):
     """POST the create step then poll the status endpoint; returns the final success response."""
     polling_response = _post_create_step_raw(client, dotation)
-    job_id = polling_response.context["job_id"]
-    return client.get(_status_url(dotation, job_id), **HTMX_HEADERS)
+    job = polling_response.context["job"]
+    return client.get(_status_url(job), **HTMX_HEADERS)
 
 
 def test_wizard_format_step_renders_loading_body(
@@ -494,11 +486,7 @@ def test_wizard_create_step_returns_polling_template(
     )
     response = _post_create_step_raw(client)
     assert response.status_code == 200
-    assert (
-        "gsl_notification/modal/bulk_generation/export_progress.html"
-        in _template_names(response)
-    )
-    assert "job_id" in response.context
+    assert "gsl_core/modal_wizard/progress.html" in _template_names(response)
     assert "job" in response.context
 
 
@@ -520,7 +508,7 @@ def test_wizard_create_step_aborts_when_projets_became_ineligible(
     assert response.status_code == 200
     assert response.templates[0].name == "gsl_core/modal_wizard/launch.html"
     assert "Aucun projet à notifier." in response.content.decode()
-    assert ExportJob.objects.count() == 0
+    assert BulkActionsJob.objects.count() == 0
     assert (
         GeneratedDocument.objects.filter(type=GeneratedDocument.Type.LETTRE).count()
         == 0
@@ -541,7 +529,6 @@ def test_wizard_create_step_creates_documents_and_returns_success(
         response
     )
     assert response.context["doc_count"] == 3
-    assert len(list(response.context["refreshed_enveloppe_projets"])) == 3
     for dp in enveloppe_projets:
         dp.refresh_from_db()
         assert _lettre(dp).modele == detr_lettre_modele
@@ -699,7 +686,7 @@ def test_wizard_create_step_conserver_full_coverage_reaches_success(
     )
     client.post(
         _wizard_url(),
-        _wizard_step_data("format", {"export_format": EXPORT_FORMAT_ONE_PDF_PER_DOC}),
+        _wizard_step_data("format", {"export_format": ExportFormat.PER_DOCUMENT}),
         **HTMX_HEADERS,
     )
     response = _post_create_step(client)
@@ -735,7 +722,6 @@ def test_wizard_create_step_both_creates_arrete_and_lettre(
     )
     assert response.context["doc_count"] == 6  # 3 projets × 2 types = ARRETE_ET_LETTRE
     assert "download_url" in response.context
-    assert len(list(response.context["refreshed_enveloppe_projets"])) == 3
     for dp in enveloppe_projets:
         dp.refresh_from_db()
         assert _arrete(dp).modele == detr_arrete_modele
@@ -766,7 +752,7 @@ def test_export_one_pdf_per_doc_single_returns_named_pdf(perimetre, detr_lettre_
         client,
         enveloppe_projets,
         modele_selection_fields={"modele_lettre_id": str(detr_lettre_modele.id)},
-        export_format=EXPORT_FORMAT_ONE_PDF_PER_DOC,
+        export_format=ExportFormat.PER_DOCUMENT,
     )
     response = _post_create_step(client)
     assert response.status_code == 200
@@ -785,7 +771,7 @@ def test_export_one_pdf_per_doc_multi_returns_zip(
         client,
         enveloppe_projets,
         modele_selection_fields={"modele_lettre_id": str(detr_lettre_modele.id)},
-        export_format=EXPORT_FORMAT_ONE_PDF_PER_DOC,
+        export_format=ExportFormat.PER_DOCUMENT,
     )
     response = _post_create_step(client)
     assert response.status_code == 200
@@ -806,7 +792,7 @@ def test_export_one_pdf_all_merges_into_single_pdf(
         client,
         enveloppe_projets,
         modele_selection_fields={"modele_lettre_id": str(detr_lettre_modele.id)},
-        export_format=EXPORT_FORMAT_ONE_PDF_ALL,
+        export_format=ExportFormat.MERGED,
     )
     response = _post_create_step(client)
     assert response.status_code == 200
@@ -835,7 +821,7 @@ def test_export_one_pdf_per_project_single_returns_named_pdf(
             "modele_arrete_id": str(detr_arrete_modele.id),
             "modele_lettre_id": str(detr_lettre_modele.id),
         },
-        export_format=EXPORT_FORMAT_ONE_PDF_PER_PROJECT,
+        export_format=ExportFormat.PER_PROJET,
     )
     response = _post_create_step(client)
     assert response.status_code == 200
@@ -860,7 +846,7 @@ def test_export_one_pdf_per_project_multi_returns_zip(
             "modele_arrete_id": str(detr_arrete_modele.id),
             "modele_lettre_id": str(detr_lettre_modele.id),
         },
-        export_format=EXPORT_FORMAT_ONE_PDF_PER_PROJECT,
+        export_format=ExportFormat.PER_PROJET,
     )
     response = _post_create_step(client)
     assert response.status_code == 200
@@ -885,7 +871,7 @@ def test_export_one_pdf_all_grouped_merges_into_single_pdf(
             "modele_arrete_id": str(detr_arrete_modele.id),
             "modele_lettre_id": str(detr_lettre_modele.id),
         },
-        export_format=EXPORT_FORMAT_ONE_PDF_ALL_GROUPED,
+        export_format=ExportFormat.MERGED_BY_PROJET,
     )
     response = _post_create_step(client)
     assert response.status_code == 200

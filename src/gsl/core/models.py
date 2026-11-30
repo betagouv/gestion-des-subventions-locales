@@ -472,6 +472,10 @@ class BulkActionsJob(BaseModel):
         return self.status in (self.Status.PENDING, self.Status.RUNNING)
 
     @property
+    def has_errors(self) -> bool:
+        return bool(self.report)
+
+    @property
     def succeeded_count(self) -> int:
         return self.processed - len(self.report)
 
