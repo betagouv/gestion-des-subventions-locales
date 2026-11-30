@@ -103,8 +103,8 @@ def iter_records(file):
     """Yield one dict of raw cell values per data row, keyed like COLUMN_HEADERS."""
     workbook = openpyxl.load_workbook(file, read_only=True, data_only=True)
     sheet = workbook.active
-    columns, header_row = locate_columns(sheet)
-    for row in sheet.iter_rows(min_row=header_row + 1, values_only=True):
+    columns = locate_columns(sheet)
+    for row in sheet.iter_rows(min_row=2, values_only=True):
         record = {key: row[index] for key, index in columns.items()}
         ej = record["ej"]
         dn = record["dn"]
@@ -124,23 +124,14 @@ def check_headers(file):
 
 
 def locate_columns(sheet):
-    for header_row, row in enumerate(
-        sheet.iter_rows(min_row=1, max_row=20, values_only=True), start=1
-    ):
-        headers = {
-            (str(v).strip() if v is not None else ""): i for i, v in enumerate(row)
-        }
-        columns = {
-            key: headers[label]
-            for key, label in COLUMN_HEADERS.items()
-            if label in headers
-        }
-        if len(columns) == len(COLUMN_HEADERS):
-            return columns, header_row
-    missing = ", ".join(COLUMN_HEADERS.values())
-    raise ChorusImportError(
-        f"En-têtes introuvables dans les 20 premières lignes (attendus : {missing})."
-    )
+    row = next(sheet.iter_rows(min_row=1, max_row=1, values_only=True), ())
+    headers = {(str(v).strip() if v is not None else ""): i for i, v in enumerate(row)}
+    missing = [label for label in COLUMN_HEADERS.values() if label not in headers]
+    if missing:
+        raise ChorusImportError(
+            f"Colonne(s) manquante(s) dans l'export : {', '.join(missing)}."
+        )
+    return {key: headers[label] for key, label in COLUMN_HEADERS.items()}
 
 
 def extract_dn_number(value):

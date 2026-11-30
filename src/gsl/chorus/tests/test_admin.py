@@ -67,7 +67,7 @@ def test_import_file_with_missing_headers(staff_client, tmp_path):
     response = staff_client.post(IMPORT_URL, {"file": upload(path)})
 
     assert response.status_code == 200
-    assert "En-têtes introuvables" in response.content.decode()
+    assert "Axe ministériel 2" in response.content.decode()
     assert not SuiviFinancier.objects.exists()
 
 

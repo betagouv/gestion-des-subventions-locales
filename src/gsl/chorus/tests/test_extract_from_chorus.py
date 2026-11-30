@@ -30,13 +30,11 @@ DETR_LINE = {
 }
 
 
-def write_chorus_xlsx(path, records, preamble_rows=0):
+def write_chorus_xlsx(path, records):
     """Build a minimal Chorus-like XLSX at `path` from a list of record dicts."""
     workbook = openpyxl.Workbook()
     sheet = workbook.active
     keys = list(COLUMN_HEADERS)
-    for _ in range(preamble_rows):
-        sheet.append(["préambule"])
     sheet.append([COLUMN_HEADERS[key] for key in keys])
     for record in records:
         sheet.append([record.get(key) for key in keys])
@@ -185,20 +183,11 @@ def test_partial_import_is_additive(tmp_path):
 
 
 @pytest.mark.django_db
-def test_header_located_after_preamble_rows(tmp_path):
-    path = write_chorus_xlsx(tmp_path / "chorus.xlsx", [DETR_LINE], preamble_rows=3)
-
-    call_command("extract_from_chorus", path)
-
-    assert SuiviFinancier.objects.count() == 1
-
-
-@pytest.mark.django_db
 def test_missing_headers_raise(tmp_path):
     workbook = openpyxl.Workbook()
     workbook.active.append(["foo", "bar"])
     path = tmp_path / "bad.xlsx"
     workbook.save(path)
 
-    with pytest.raises(CommandError):
+    with pytest.raises(CommandError, match="Axe ministériel 2"):
         call_command("extract_from_chorus", str(path))
