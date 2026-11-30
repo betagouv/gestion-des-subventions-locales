@@ -8,7 +8,7 @@ fi
 
 if [ -z "$1" ]; then
   echo "Utilisation : $0 <plateforme>"
-  echo "Plateformes disponibles : local, staging, prod"
+  echo "Plateformes disponibles : local, staging, demo, prod"
   exit 1
 fi
 
@@ -38,7 +38,7 @@ if [[ "$PLATFORM" == "local" ]]; then
     exit 1
   fi
 
-elif [[ "$PLATFORM" == "staging" || "$PLATFORM" == "prod" ]]; then
+elif [[ "$PLATFORM" == "staging" || "$PLATFORM" == "demo" || "$PLATFORM" == "prod" ]]; then
   echo "Génération du dump de la base de données depuis Scalingo ($PLATFORM)..."
 
   if ! command -v scalingo &> /dev/null; then
@@ -46,13 +46,20 @@ elif [[ "$PLATFORM" == "staging" || "$PLATFORM" == "prod" ]]; then
     exit 1
   fi
 
-  if [[ "$PLATFORM" == "staging" ]]; then
-    SCALINGO_APP="gsl-staging"
-    REGION="osc-fr1"
-  else
-    SCALINGO_APP="gsl-prod"
-    REGION="osc-secnum-fr1"
-  fi
+  case "$PLATFORM" in
+    staging)
+      SCALINGO_APP="gsl-staging"
+      REGION="osc-fr1"
+      ;;
+    demo)
+      SCALINGO_APP="gsl-demo"
+      REGION="osc-fr1"
+      ;;
+    prod)
+      SCALINGO_APP="gsl-prod"
+      REGION="osc-secnum-fr1"
+      ;;
+  esac
 
   SCALINGO_DB_URL=$(scalingo --app "$SCALINGO_APP" --region="$REGION" env-get SCALINGO_POSTGRESQL_URL)
   
@@ -115,6 +122,6 @@ elif [[ "$PLATFORM" == "staging" || "$PLATFORM" == "prod" ]]; then
   fi
 
 else
-  echo "Erreur : plateforme invalide. Utilisez 'local', 'staging' ou 'prod'."
+  echo "Erreur : plateforme invalide. Utilisez 'local', 'staging', 'demo' ou 'prod'."
   exit 1
 fi
