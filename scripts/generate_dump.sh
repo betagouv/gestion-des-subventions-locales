@@ -63,44 +63,54 @@ elif [[ "$PLATFORM" == "staging" || "$PLATFORM" == "prod" ]]; then
 
   USER=$(echo "$SCALINGO_DB_URL" | sed -E 's|postgres://([^:]+):.*|\1|')
   PASSWORD=$(echo "$SCALINGO_DB_URL" | sed -E 's|postgres://[^:]+:([^@]+).*|\1|')
-  NAME=$(echo "$SCALINGO_DB_URL" | sed -E 's|postgres://[^:]+:[^@]+@[^:]+:[^/]+/(.*)|\1|')
+  NAME=$(echo "$SCALINGO_DB_URL" | sed -E 's|postgres://[^:]+:[^@]+@[^:]+:[^/]+/([^?]*).*|\1|')
+
+  # Fixed local port for the tunnel (overridable), instead of guessing it:
+  # guessing picked up any other local server (e.g. runserver on 8000).
+  PORT=${TUNNEL_PORT:-10000}
+  if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN &> /dev/null; then
+    echo "Erreur : le port $PORT est déjà utilisé. Libérez-le ou choisissez-en un autre avec TUNNEL_PORT=<port>."
+    exit 1
+  fi
 
   echo "Connexion à la base de données Scalingo..."
-  
+
   TUNNEL_LOG=$(mktemp)
-  scalingo --app "$SCALINGO_APP" --region "$REGION" db-tunnel "$SCALINGO_DB_URL" >"$TUNNEL_LOG" 2>&1 &
+  # Pass the variable name rather than its value, so that credentials don't
+  # show up in the process list.
+  scalingo --app "$SCALINGO_APP" --region "$REGION" db-tunnel -p "$PORT" SCALINGO_POSTGRESQL_URL >"$TUNNEL_LOG" 2>&1 &
 
   # db-tunnel PID
   TUNNEL_PID=$!
   # Let's close the tunnel when it's done
   trap 'echo "Fermeture du tunnel."; kill "$TUNNEL_PID" 2>/dev/null; wait "$TUNNEL_PID" 2>/dev/null; rm -f "$TUNNEL_LOG"' EXIT
 
-  sleep 5
+  # Wait for the tunnel to listen on its port (30 s max)
+  for _ in $(seq 30); do
+    if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+      break
+    fi
+    if lsof -nP -a -p "$TUNNEL_PID" -iTCP:"$PORT" -sTCP:LISTEN &> /dev/null; then
+      TUNNEL_READY=1
+      break
+    fi
+    sleep 1
+  done
 
-  TUNNEL_OUTPUT=$(ps aux | grep "$TUNNEL_PID" | grep -v "grep")
-
-  if [ -z "$TUNNEL_OUTPUT" ]; then
+  if [ -z "$TUNNEL_READY" ]; then
     echo "Erreur : le tunnel n'a pas pu être établi ou n'est pas actif."
     cat "$TUNNEL_LOG" >&2
     exit 1
-  else
-    echo "Tunnel actif, poursuite de l'opération..."
   fi
-
-  PORT=$(lsof -i -n -P | grep "127.0.0.1" | grep -o '[0-9]\{2,5\}' | tail -n 1)
-
-  if [ -z "$PORT" ]; then
-    echo "Erreur : impossible de récupérer le port."
-    exit 1
-  fi
-  DB_URL="postgres://$USER:$PASSWORD@127.0.0.1:$PORT/$NAME"
+  echo "Tunnel actif sur le port $PORT, poursuite de l'opération..."
 
   echo "Dump en cours..."
 
-  if pg_dump "$DB_URL" -F c -f "$DUMP_FILE"; then
+  if PGPASSWORD="$PASSWORD" pg_dump -h 127.0.0.1 -p "$PORT" -U "$USER" -d "$NAME" -F c -f "$DUMP_FILE"; then
     echo "Dump de la base de données Scalingo enregistré dans : $DUMP_FILE"
   else
     echo "Erreur : le dump Scalingo a échoué."
+    rm -f "$DUMP_FILE"
     exit 1
   fi
 
