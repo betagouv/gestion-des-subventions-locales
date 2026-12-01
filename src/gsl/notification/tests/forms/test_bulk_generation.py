@@ -99,7 +99,6 @@ def test_generate_documents_create_form_save_is_not_n_plus_1_on_all_mentions():
     queries_for_five = _save_documents(five, modele)
 
     # The only per-projet query left should be the document INSERT itself
-    # (one row per projet, GENERATE_DOCUMENT_SIZE=False in tests so no PDF
-    # rendering): +4 queries for +4 projets. If any hop in the mention chain
+    # (one row per projet): +4 queries for +4 projets. If any hop in the mention chain
     # weren't eager-loaded, this delta would grow with the batch size instead.
     assert queries_for_five - queries_for_one == 4

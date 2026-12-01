@@ -13,11 +13,7 @@ from gsl.notification.exports import (
     render_dir,
     selected_types,
 )
-from gsl.notification.utils import (
-    count_pdf_pages,
-    generate_pdf_pass1,
-    generate_pdf_pass2,
-)
+from gsl.notification.utils import generate_pdf_for_generated_document
 from gsl.notification.views.bulk_notification_views import (
     NotifyAcceptedWizard,
     NotifyRefusWizard,
@@ -81,10 +77,9 @@ def render_documents(job: BulkActionsJob, enveloppe_projet: EnveloppeProjet) -> 
         "enveloppe_projet__projet__dossier_ds__ds_demandeur",
     )
     for document in documents:
-        pdf = generate_pdf_pass1(document)
-        if job.params["with_qr_code"]:
-            # The QR codes carry the page number, known once rendered without them.
-            pdf = generate_pdf_pass2(document, count_pdf_pages(pdf))
+        pdf = generate_pdf_for_generated_document(
+            document, with_qr_code=job.params["with_qr_code"]
+        )
         pdf_path(directory, document).write_bytes(pdf)
 
 
