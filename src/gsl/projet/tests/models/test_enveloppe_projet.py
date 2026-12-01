@@ -910,14 +910,11 @@ def test_set_back_status_to_processing_calls_repasser_en_instruction_when_treate
         notified_at=timezone.now(),
     )
 
-    enveloppe_projet.set_back_status_to_processing(user=user)
-    enveloppe_projet.save()
+    nouveau = enveloppe_projet.set_back_status_to_processing(user=user)
 
     mock_repasser_en_instruction.assert_called_once_with(
-        enveloppe_projet.projet.dossier_ds, user
+        enveloppe_projet.projet.dossier_ds, user, enveloppe_projet=nouveau
     )
-    projet.refresh_from_db()
-    assert projet.instruction_rouverte_par_turgot_le is not None
 
 
 @mock.patch("dn.sync.services.DsService.repasser_en_instruction")
@@ -974,7 +971,7 @@ def test_set_back_status_to_processing_of_a_treated_dossier_keeps_the_other_dota
         notified_at=notified_at,
     )
 
-    detr.set_back_status_to_processing(user=user)
+    nouveau = detr.set_back_status_to_processing(user=user)
 
     courants = EnveloppeProjet.objects.filter(projet=projet)
     assert courants.get(enveloppe=detr.enveloppe).status == ProjetStatus.PROCESSING
@@ -991,7 +988,9 @@ def test_set_back_status_to_processing_of_a_treated_dossier_keeps_the_other_dota
         ).count()
         == 1
     )
-    mock_repasser_en_instruction.assert_called_once_with(projet.dossier_ds, user)
+    mock_repasser_en_instruction.assert_called_once_with(
+        projet.dossier_ds, user, enveloppe_projet=nouveau
+    )
 
 
 @mock.patch("dn.sync.services.DsService.repasser_en_instruction")
@@ -1115,7 +1114,9 @@ def test_report_creates_the_dotation_on_the_next_campagne(
     assert action.source == ProjetAction.SOURCE_TURGOT
     assert action.enveloppe == nouveau.enveloppe
     assert action.action_label == "Report DETR de la campagne 2026 vers 2027"
-    mock_repasser_en_instruction.assert_called_once_with(projet.dossier_ds, user)
+    mock_repasser_en_instruction.assert_called_once_with(
+        projet.dossier_ds, user, enveloppe_projet=nouveau
+    )
 
 
 @mock.patch("dn.sync.services.DsService.repasser_en_instruction")

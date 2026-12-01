@@ -62,7 +62,12 @@ class DsService:
             ProjetAction.TYPE_PASSAGE_EN_INSTRUCTION,
         )
 
-    def repasser_en_instruction(self, dossier: Dossier, user: Collegue) -> None:
+    def repasser_en_instruction(
+        self, dossier: Dossier, user: Collegue, enveloppe_projet=None
+    ) -> None:
+        """`enveloppe_projet` is the one whose change in Turgot sends the dossier
+        back to instruction: it takes the DN date of this return before the sync, so
+        that the sync leaves the other enveloppe projets as they are."""
         results = self.mutator.dossier_repasser_en_instruction(
             dossier.ds_id, self._get_instructeur_id(user)
         )
@@ -72,6 +77,7 @@ class DsService:
             user,
             Mutation.RETOUR_EN_INSTRUCTION,
             ProjetAction.TYPE_RETOUR_EN_INSTRUCTION,
+            enveloppe_projet=enveloppe_projet,
         )
 
     def accepter(
@@ -152,6 +158,7 @@ class DsService:
         action_type: str,
         document: UploadedFile | None = None,
         motivation: str = "",
+        enveloppe_projet=None,
     ) -> None:
         # Imported here because the importer reaches gsl.projet.models, which reaches
         # back to this module.
@@ -163,6 +170,13 @@ class DsService:
 
         dossier_data = self._get_dossier_data(results, mutation)
         dossier.update_data(dossier_data)
+        if enveloppe_projet is not None:
+            # Before the refresh, which reopens the enveloppe projets unless Turgot
+            # triggered the return to instruction.
+            enveloppe_projet.date_changement_statut = datetime.fromisoformat(
+                dossier_data["datePassageEnInstruction"]
+            )
+            enveloppe_projet.save(update_fields=["date_changement_statut"])
         # Before the refresh, which creates the very same action from the DN traitement
         # and would credit DN rather than the agent who triggered it.
         self._create_projet_action_for_mutation(

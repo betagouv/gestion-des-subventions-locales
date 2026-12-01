@@ -178,7 +178,12 @@ class EnveloppeProjetService:
         for enveloppe_projet in enveloppe_projets:
             if enveloppe_projet.status == ProjetStatus.ACCEPTED:
                 enveloppe_projet.update_montant_from_dn()
-        if dossier.is_retour_en_instruction:
+        # Turgot sent the dossier back to instruction for one of its enveloppe
+        # projets: the others keep their status.
+        if (
+            dossier.is_retour_en_instruction
+            and not dossier.projet.is_retour_en_instruction_triggered_by_turgot
+        ):
             cls._reopen_after_passage_en_instruction(enveloppe_projets)
 
     @classmethod
@@ -203,10 +208,6 @@ class EnveloppeProjetService:
             # Programmed in Turgot after DN reopened the instruction: so Turgot status
             # wins, nothing to undo.
             if ep.date_programmation > ep.dossier_ds.ds_date_passage_en_instruction:
-                continue
-            # Turgot sent the dossier back to instruction for another dotation:
-            # the notified decisions stand.
-            if ep.is_notified and ep.projet.is_instruction_rouverte_par_turgot:
                 continue
             ep.set_back_status_to_processing_without_ds()
 

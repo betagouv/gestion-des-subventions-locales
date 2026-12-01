@@ -678,9 +678,9 @@ def test_revert_a_dotation_of_a_treated_dossier_back_to_dn_instruction(
     assert dsil.is_courant
     assert dsil.status == ProjetStatus.REFUSED
     assert dsil.is_notified
-    projet.refresh_from_db()
-    assert projet.instruction_rouverte_par_turgot_le is not None
-    mock_repasser_en_instruction.assert_called_once_with(projet.dossier_ds, user)
+    mock_repasser_en_instruction.assert_called_once_with(
+        projet.dossier_ds, user, enveloppe_projet=courants.get(enveloppe=detr.enveloppe)
+    )
     assert [m.message for m in get_messages(response.wsgi_request)] == [
         "La dotation DETR - 2026 est repassée en traitement et le dossier est "
         "repassé en instruction sur Démarche Numérique."
@@ -898,7 +898,9 @@ def test_report_a_dotation_on_the_next_campagne(mock_repasser_en_instruction):
     assert ProjetAction.objects.filter(
         projet=projet, action_type=ProjetAction.TYPE_REPORT, actor=user
     ).exists()
-    mock_repasser_en_instruction.assert_called_once_with(projet.dossier_ds, user)
+    mock_repasser_en_instruction.assert_called_once_with(
+        projet.dossier_ds, user, enveloppe_projet=nouveau
+    )
     assert [m.message for m in get_messages(response.wsgi_request)] == [
         "La dotation DETR est reportée sur la campagne 2027."
     ]
