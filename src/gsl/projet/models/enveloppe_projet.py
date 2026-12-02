@@ -826,7 +826,10 @@ class EnveloppeProjet(BaseModel):
     @property
     def programmation_root_enveloppe(self) -> "Enveloppe":
         """A treatment coming from DN carries no campagne, so a dotation programmed
-        from it lands on the year of its treatment date, not of its deposit."""
+        from it lands on the year of its treatment date, not of its deposit. Unless
+        the dotations were changed in Turgot, which then owns their campagne."""
+        if self.projet.dotations_updated_in_app:
+            return self.enveloppe
         return self.projet.root_enveloppe(
             self.dotation, self.dossier_ds.annee_de_traitement
         )
