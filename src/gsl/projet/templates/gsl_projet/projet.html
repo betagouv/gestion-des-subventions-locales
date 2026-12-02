@@ -68,9 +68,12 @@
                 <p>
                     Le projet est accepté sur DN mais les annotations sont manquantes. Nous ne pouvons pas mettre correctement à jour le projet. Veuillez renseigner les annotations manquantes <a href="{{ annotations_url }}"
     target="_blank"
-    rel="noreferrer noopener">directement sur DN</a>.
+    rel="noreferrer noopener">directement sur DN</a>. Détails :
                 </p>
             {% endwith %}
+            <ul>
+                {% for detail in dossier.missing_annotations_details %}<li>{{ detail }}</li>{% endfor %}
+            </ul>
         </div>
     {% endif %}
 

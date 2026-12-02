@@ -1,10 +1,11 @@
+import html
 import re
 from datetime import datetime
 
 import pytest
 from django.shortcuts import reverse
 
-from dn.sync.models import Dotation
+from dn.sync.models import Dossier, Dotation
 from gsl.core.campagne import default_campagne
 from gsl.core.tests.factories import (
     ClientWithLoggedUserFactory,
@@ -371,3 +372,27 @@ def test_projet_detail_displays_placeholders_when_description_and_renovation_are
         r"Comprend de la rénovation énergétique de bâtiment\s*:\s*Non renseigné",
         content,
     )
+
+
+def test_projet_detail_lists_the_missing_annotations_in_the_alert():
+    perimetre = PerimetreArrondissementFactory()
+    user = CollegueFactory(perimetre=perimetre)
+    projet = ProjetFactory(
+        dossier_ds__perimetre=perimetre,
+        dossier_ds__ds_state=Dossier.State.ACCEPTE,
+        dossier_ds__annotations_dotation="DETR",
+        dossier_ds__annotations_assiette_detr=10_000,
+        dossier_ds__annotations_montant_accorde_detr=None,
+        dossier_ds__annotations_ej_detr="",
+    )
+    EnveloppeProjetFactory(projet=projet, status=ProjetStatus.ACCEPTED)
+
+    response = ClientWithLoggedUserFactory(user=user).get(_projet_url(projet))
+
+    content = html.unescape(response.content.decode())
+    assert "Annotations manquantes" in content
+    assert (
+        "<li>L'assiette et/ou le montant associés sont manquants pour la dotation "
+        "DETR</li>" in content
+    )
+    assert "<li>Le numéro d'EJ est manquant pour la dotation DETR</li>" in content
