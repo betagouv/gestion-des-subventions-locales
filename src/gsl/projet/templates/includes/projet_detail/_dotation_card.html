@@ -1,5 +1,5 @@
 {% load ui_tags gsl_filters fragment_tags %}
-<div class="fr-callout {% if enveloppe_projet.is_closed %}fr-background-alt--grey{% else %}fr-background-alt--blue-france{% endif %} fr-mb-3w">
+<div class="fr-callout {% if enveloppe_projet.is_notified %}fr-background-alt--grey{% else %}fr-background-alt--blue-france{% endif %} fr-mb-3w">
     <h3 class="fr-callout__title fr-h6">{{ enveloppe_projet.dotation }} - {{ enveloppe_projet.enveloppe.annee }}</h3>
     <div class="fr-callout__text">
         {% ui_status_badge type=enveloppe_projet.status class="fr-mr-1w" %}

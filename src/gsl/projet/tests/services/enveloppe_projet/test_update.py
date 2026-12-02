@@ -1085,3 +1085,94 @@ def test_update_keeps_a_dotation_added_in_turgot():
     assert sorted(
         ep.dotation for ep in EnveloppeProjet.objects.filter(projet=projet)
     ) == [Dotation.DETR, Dotation.DSIL]
+
+
+# -- dotations changed in Turgot: DN keeps their campagne --
+
+
+def _projet_with_dotations_changed_in_turgot(*enveloppe_projets):
+    """Each enveloppe projet is (dotation, annee, status)."""
+    projet = ProjetFactory(
+        dossier_ds__ds_state=Dossier.State.EN_INSTRUCTION,
+        dotations_updated_in_app=True,
+    )
+    for dotation, annee, status in enveloppe_projets:
+        enveloppe_factory = (
+            DetrEnveloppeFactory if dotation == Dotation.DETR else DsilEnveloppeFactory
+        )
+        EnveloppeProjetFactory(
+            projet=projet,
+            enveloppe=enveloppe_factory(
+                perimetre=projet.perimetre, annee=annee
+            ).delegation_root,
+            status=status,
+        )
+    return projet
+
+
+def _treat_on_dn_in_2026(projet, ds_state, **dossier_fields):
+    _treat_on_dn(projet, ds_state, **dossier_fields)
+    projet.dossier_ds.ds_date_traitement = timezone.datetime(2026, 12, 2, tzinfo=UTC)
+    projet.dossier_ds.save()
+
+
+def _campagnes(projet):
+    return sorted(
+        (ep.dotation, ep.enveloppe.annee, ep.status)
+        for ep in EnveloppeProjet.objects.filter(projet=projet)
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "ds_state, status",
+    (
+        (Dossier.State.SANS_SUITE, ProjetStatus.DISMISSED),
+        (Dossier.State.REFUSE, ProjetStatus.REFUSED),
+    ),
+)
+def test_update_closes_dotations_changed_in_turgot_on_their_campagne(ds_state, status):
+    projet = _projet_with_dotations_changed_in_turgot(
+        (Dotation.DETR, 2026, ProjetStatus.REFUSED),
+        (Dotation.DSIL, 2027, ProjetStatus.PROCESSING),
+    )
+
+    _treat_on_dn_in_2026(projet, ds_state)
+    synchroniser(projet)
+
+    assert _campagnes(projet) == [
+        (Dotation.DETR, 2026, ProjetStatus.REFUSED),
+        (Dotation.DSIL, 2027, status),
+    ]
+
+
+@pytest.mark.django_db
+def test_update_accepts_a_dotation_changed_in_turgot_on_its_campagne():
+    projet = _projet_with_dotations_changed_in_turgot(
+        (Dotation.DETR, 2027, ProjetStatus.PROCESSING),
+    )
+
+    _treat_on_dn_in_2026(
+        projet,
+        Dossier.State.ACCEPTE,
+        annotations_dotation="DETR",
+        annotations_montant_accorde_detr=5_000,
+    )
+    synchroniser(projet)
+
+    assert _campagnes(projet) == [(Dotation.DETR, 2027, ProjetStatus.ACCEPTED)]
+
+
+@pytest.mark.django_db
+def test_update_programs_dotations_untouched_in_turgot_on_the_treatment_year():
+    projet = _projet_with_dotations_changed_in_turgot(
+        (Dotation.DSIL, 2027, ProjetStatus.PROCESSING),
+    )
+    projet.dotations_updated_in_app = False
+    projet.save()
+    DsilEnveloppeFactory(perimetre=projet.perimetre, annee=2026)
+
+    _treat_on_dn_in_2026(projet, Dossier.State.SANS_SUITE)
+    synchroniser(projet)
+
+    assert _campagnes(projet) == [(Dotation.DSIL, 2026, ProjetStatus.DISMISSED)]
