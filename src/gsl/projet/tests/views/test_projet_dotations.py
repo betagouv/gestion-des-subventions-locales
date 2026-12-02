@@ -1024,29 +1024,24 @@ def test_notified_dotation_of_a_closed_campagne_has_a_grey_card():
     assert "fr-background-alt--blue-france" in _card_classes(content, "DETR - 2027")
 
 
-@pytest.mark.parametrize("annee_recente", (False, True))
-def test_dotation_card_stays_blue_unless_notified_on_a_closed_campagne(
-    annee_recente,
-):
-    """Not notified on a closed campagne, or notified on the most recent one."""
+@pytest.mark.parametrize(
+    "notified, background",
+    ((False, "fr-background-alt--blue-france"), (True, "fr-background-alt--grey")),
+)
+def test_dotation_card_is_grey_once_notified(notified, background):
+    """Even on the most recent campagne."""
     user = CollegueFactory()
     projet = ProjetFactory(dossier_ds__perimetre=user.perimetre)
     DetrProjetFactory(
         projet=projet,
         status=ProjetStatus.REFUSED,
         enveloppe=DetrEnveloppeFactory(perimetre=user.perimetre, annee=2026),
-        notified_at=timezone.now() if annee_recente else None,
+        notified_at=timezone.now() if notified else None,
     )
-    if not annee_recente:
-        DsilProjetFactory(
-            projet=projet,
-            status=ProjetStatus.PROCESSING,
-            enveloppe=DsilEnveloppeFactory(perimetre=user.perimetre, annee=2027),
-        )
 
     content = _get_dotations_tab_content(user, projet)
 
-    assert "fr-background-alt--blue-france" in _card_classes(content, "DETR - 2026")
+    assert background in _card_classes(content, "DETR - 2026")
 
 
 # -- Année de traitement --

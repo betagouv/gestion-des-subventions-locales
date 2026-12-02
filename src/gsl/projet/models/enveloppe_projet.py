@@ -403,11 +403,6 @@ class EnveloppeProjet(BaseModel):
         ).exists()
 
     @property
-    def is_closed(self) -> bool:
-        """Notified on a campagne that a more recent one has since replaced."""
-        return self.is_notified and not self.is_in_most_recent_campagne
-
-    @property
     def annee_suivante(self) -> int:
         return self.enveloppe.annee + 1
 
