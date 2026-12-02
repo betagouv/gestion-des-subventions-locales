@@ -85,6 +85,9 @@ class EnveloppeProjetFactory(factory.django.DjangoModelFactory):
     date_programmation = factory.LazyAttribute(
         lambda o: None if o.status == ProjetStatus.PROCESSING else timezone.now()
     )
+    date_changement_statut = factory.LazyAttribute(
+        lambda o: o.date_programmation or timezone.now()
+    )
 
 
 class DetrProjetFactory(EnveloppeProjetFactory):

@@ -178,7 +178,12 @@ class EnveloppeProjetService:
         for enveloppe_projet in enveloppe_projets:
             if enveloppe_projet.status == ProjetStatus.ACCEPTED:
                 enveloppe_projet.update_montant_from_dn()
-        if dossier.is_retour_en_instruction:
+        # Turgot sent the dossier back to instruction for one of its enveloppe
+        # projets: the others keep their status.
+        if (
+            dossier.is_retour_en_instruction
+            and not dossier.projet.is_retour_en_instruction_triggered_by_turgot
+        ):
             cls._reopen_after_passage_en_instruction(enveloppe_projets)
 
     @classmethod

@@ -210,6 +210,14 @@ class EnveloppeProjet(BaseModel):
         "Date de programmation", blank=True, null=True
     )
     is_courant = models.BooleanField("Courant", default=True)
+    date_changement_statut = models.DateTimeField(
+        "Date de changement de statut",
+        help_text="Date du dernier changement de statut, ou de la création. Un "
+        "changement fait dans Turgot qui renvoie le dossier en instruction sur "
+        "Démarche Numérique porte la date de ce retour en instruction, donnée par "
+        "Démarche Numérique.",
+        default=timezone.now,
+    )
     notified_at = models.DateTimeField("Date de notification", null=True, blank=True)
     ej = models.CharField("Engagement juridique", max_length=20, blank=True)
 
@@ -566,6 +574,8 @@ class EnveloppeProjet(BaseModel):
             self.date_programmation = timezone.now()
 
         source, created_at = self._status_change_source_and_created_at(actor)
+        if status_is_changing:
+            self.date_changement_statut = created_at
         if status_is_changing or previous_enveloppe != enveloppe.delegation_root:
             ProjetAction.objects.create(
                 projet=self.projet,
@@ -631,6 +641,7 @@ class EnveloppeProjet(BaseModel):
             self.date_programmation = timezone.now()
 
         source, created_at = self._status_change_source_and_created_at(actor)
+        self.date_changement_statut = created_at
 
         ProjetAction.objects.create(
             projet=self.projet,
@@ -662,6 +673,7 @@ class EnveloppeProjet(BaseModel):
             self.date_programmation = timezone.now()
 
         source, created_at = self._status_change_source_and_created_at(actor)
+        self.date_changement_statut = created_at
         ProjetAction.objects.create(
             projet=self.projet,
             action_type=ProjetAction.TYPE_STATUS_CHANGE,
@@ -734,36 +746,34 @@ class EnveloppeProjet(BaseModel):
             enveloppe=nouveau.enveloppe,
             details=str(self.enveloppe.annee),
         )
-        # A second report finds the dossier already back in instruction.
-        if self.dossier_ds.is_treated:
-            DsService().repasser_en_instruction(self.dossier_ds, user)
+        nouveau.repasser_le_dossier_en_instruction(user)
         return nouveau
 
     @transaction.atomic
     def set_back_status_to_processing(self, user: Collegue) -> "EnveloppeProjet":
-        """A notified dotation reopens its whole campagne: DN holds a single status
-        per dossier, which goes back to instruction."""
-        is_notified = self.is_notified
-        # Computed before superseding, which changes the courant enveloppe projets.
-        others = (
-            [ep for ep in self.other_dotations_in_the_same_campagne if ep.is_programmee]
-            if is_notified
-            else []
-        )
-        ds_service = DsService()
-
+        """Only this dotation goes back to processing: a dossier treated on DN goes
+        back to instruction there, while the other dotations keep their status and
+        their notification."""
         nouveau = self.set_back_status_to_processing_without_ds(actor=user)
-        for other in others:
-            other.set_back_status_to_processing_without_ds(actor=user)
-        if is_notified:
-            ds_service.repasser_en_instruction(self.projet.dossier_ds, user)
-
-        ds_service.update_ds_annotations_for_one_dotation(
+        DsService().update_ds_annotations_for_one_dotation(
             dossier=self.projet.dossier_ds,
             user=user,
             dotations_to_be_checked=nouveau.other_accepted_dotations,
         )
+        nouveau.repasser_le_dossier_en_instruction(user)
         return nouveau
+
+    def repasser_le_dossier_en_instruction(self, user: Collegue) -> None:
+        """This enveloppe projet has just changed in Turgot: a dossier treated on DN
+        goes back to instruction there, and the enveloppe projet takes the DN date of
+        this return, which tells the sync that Turgot triggered it. Called last in
+        the transaction, so that a DN failure cancels everything. A dossier already
+        back in instruction (eg. a second report) is left as it is."""
+        if not self.dossier_ds.is_treated:
+            return
+        DsService().repasser_en_instruction(
+            self.dossier_ds, user, enveloppe_projet=self
+        )
 
     ## -------------------------- Following DN --------------------------
 

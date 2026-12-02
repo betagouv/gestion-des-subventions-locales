@@ -454,6 +454,19 @@ class Projet(ProjetDNActionsMixin, BaseModel):
         )
 
     @property
+    def is_retour_en_instruction_triggered_by_turgot(self) -> bool:
+        """An enveloppe projet changed in Turgot takes the very DN date of the return
+        to instruction it triggers (see `repasser_le_dossier_en_instruction`). Any
+        other status change differs from it, even one made in Turgot after DN
+        reopened the dossier itself."""
+        date_passage_en_instruction = self.dossier_ds.ds_date_passage_en_instruction
+        if date_passage_en_instruction is None:
+            return False
+        return self.enveloppeprojet_set.filter(
+            date_changement_statut=date_passage_en_instruction
+        ).exists()
+
+    @property
     def has_accepted_dotation(self) -> bool:
         return any(
             dp.status == ProjetStatus.ACCEPTED for dp in self.enveloppeprojet_set.all()
