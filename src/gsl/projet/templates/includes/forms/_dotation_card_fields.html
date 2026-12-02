@@ -1,4 +1,4 @@
-{# The fields of a dotation card form: its year, then while in processing its avis and assiette. #}
+{# The fields of a dotation card form: its year, its avis, its assiette and, once accepted, its montant. #}
 {{ form.annee.as_field_group }}
 {% if "detr_avis_commission" in form.fields %}
     {% with field=form.detr_avis_commission %}
@@ -17,8 +17,8 @@
         </div>
     {% endwith %}
 {% endif %}
-{% if "assiette" in form.fields %}
-    {% with field=form.assiette %}
+{% for field in form %}
+    {% if field.name == "assiette" or field.name == "montant" %}
         <div class="fr-input-group{% if field.errors %} fr-input-group--error{% endif %}">
             <label class="fr-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
             {{ field }}
@@ -29,5 +29,5 @@
                 <p class="fr-message fr-message--info">{{ field.help_text }}</p>
             </div>
         </div>
-    {% endwith %}
-{% endif %}
+    {% endif %}
+{% endfor %}
