@@ -160,6 +160,14 @@ class ProjetQuerySet(models.QuerySet):
             )
         )
 
+    def with_sans_pieces_to_fill(self):
+        """Projets renouvelés sans mise à jour des pièces, dont les informations
+        restent à renseigner dans Turgot."""
+        return self.filter(
+            dossier_ds__demande_renouvellement__contains="SANS",
+            dossier_ds__demande_dispositif_sollicite="",
+        )
+
     def totals(self, campagne: int):
         if getattr(self, "_totals", None) is None:
             self._totals = {}

@@ -238,6 +238,33 @@ def for_year_with_projet_to_display(state, ds_date_traitement):
     assert qs.count() == 1
 
 
+# Filter with_sans_pieces_to_fill ======================================================
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "demande_renouvellement, demande_dispositif_sollicite, is_to_fill",
+    (
+        ("REPORT SANS PIECES", "", True),
+        ("REPORT SANS PIECES", "DETR", False),
+        ("Renouveler une demande AVEC mise à jour des pièces", "", False),
+        ("NOUVELLE DEMANDE", "", False),
+        ("", "", False),
+    ),
+)
+def test_with_sans_pieces_to_fill(
+    demande_renouvellement, demande_dispositif_sollicite, is_to_fill
+):
+    projet = ProjetFactory(
+        dossier_ds=DossierFactory(
+            demande_renouvellement=demande_renouvellement,
+            demande_dispositif_sollicite=demande_dispositif_sollicite,
+        ),
+    )
+
+    assert Projet.objects.with_sans_pieces_to_fill().contains(projet) is is_to_fill
+
+
 # Filter with_missing_annotations ======================================================
 
 
