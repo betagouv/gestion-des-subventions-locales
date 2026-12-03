@@ -81,9 +81,9 @@ urlpatterns = [
     ),
     path("liste/<int:campagne>", views.ProjetListView.as_view(), name="list"),
     path(
-        "liste/annotations-manquantes",
-        views.ProjetMissingAnnotationsListView.as_view(),
-        name="missing-annotations-list",
+        "liste/a-completer",
+        views.ProjetACompleterListView.as_view(),
+        name="a-completer-list",
     ),
     path(
         "enveloppe/ajouter/",

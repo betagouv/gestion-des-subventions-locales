@@ -67,10 +67,38 @@ def test_list_with_only_visible_projets_for_user(
 
 
 @pytest.mark.django_db
-def test_missing_annotations_list(client_with_55_user_logged):
-    url = reverse("projet:missing-annotations-list")
+def test_a_completer_list(client_with_55_user_logged):
+    url = reverse("projet:a-completer-list")
     response = client_with_55_user_logged.get(url, follow=True)
     assert response.status_code == 200
+
+
+@pytest.mark.django_db
+def test_a_completer_list_shows_sans_pieces_projets_to_fill(
+    client_with_55_user_logged, perimetre_departement_55, perimetre_departement_88
+):
+    projet_to_fill = ProjetFactory(
+        dossier_ds__perimetre=perimetre_departement_55,
+        dossier_ds__demande_renouvellement="REPORT SANS PIECES",
+        dossier_ds__demande_dispositif_sollicite="",
+    )
+    projet_other_perimetre = ProjetFactory(
+        dossier_ds__perimetre=perimetre_departement_88,
+        dossier_ds__demande_renouvellement="REPORT SANS PIECES",
+        dossier_ds__demande_dispositif_sollicite="",
+    )
+
+    response = client_with_55_user_logged.get(reverse("projet:a-completer-list"))
+
+    assert response.status_code == 200
+    sans_pieces_projets = response.context["sans_pieces_projets"]
+    assert projet_to_fill in sans_pieces_projets
+    assert projet_other_perimetre not in sans_pieces_projets
+    form_url = reverse(
+        "gsl_demarches_simplifiees:dossier-sans-piece-update",
+        args=[projet_to_fill.dossier_ds.pk],
+    )
+    assert form_url in response.content.decode()
 
 
 @pytest.mark.django_db
