@@ -602,14 +602,14 @@ wheels = [
 
 [[package]]
 name = "django-query-counter"
-version = "0.6.0"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "tabulate" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/06/aa/db81aa40dd3c4db86bf67889c5de46a29b0966f5d74e9c168177d26200a5/django_query_counter-0.6.0.tar.gz", hash = "sha256:12e41b5778f5f5843d79056eda197afcdf4b41182d3240317c214d992e3002a2", size = 6278, upload-time = "2026-05-28T20:11:55.203Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/94/94/60f68110851d54964f701ed32d5b452e6a58ee9fbe6b960b59c4b34f33ad/django_query_counter-0.7.0.tar.gz", hash = "sha256:83f22b4c8ec5f26ee7afd0d15e5c38b664123ba964a1c2445dc7dd513f45a800", size = 6266, upload-time = "2026-10-02T09:21:17.873Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3c/4b/6597a65e13ff88f8a06cc7e1d4dc7ad6de66ae351a8ed85b8af6d84ff28b/django_query_counter-0.6.0-py3-none-any.whl", hash = "sha256:5f10111c32f89941b80d60f928cc85b6b8f0a63fd3da0a60c02ecb97df26361c", size = 7344, upload-time = "2026-05-28T20:11:54.128Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/e1/0e92c47f3e13d76ecc1546c11193ef9770e68a0af9b47c1e27e17d7f7551/django_query_counter-0.7.0-py3-none-any.whl", hash = "sha256:2d49c13dfee61c063bcda4c1e6bd7e60f002e010769aea1ac5ce1d3b63bee1a4", size = 7385, upload-time = "2026-10-02T09:21:16.543Z" },
 ]
 
 [[package]]
