@@ -1,0 +1,28 @@
+<dialog class="fr-modal"
+        id="bulk-action-modal"
+        aria-labelledby="bulk-action-modal-title"
+        data-controller="cancel-poll-on-modal-close"
+        data-action="dsfr.conceal->cancel-poll-on-modal-close#cancel">
+    <div class="fr-container fr-container--fluid fr-container-md">
+        <div class="fr-grid-row fr-grid-row--center">
+            <div class="fr-col-12 fr-col-md-8 fr-col-lg-6">
+                <div class="fr-modal__body modal-wizard-body">
+                    <div class="fr-modal__header">
+                        <button aria-controls="bulk-action-modal"
+                                title="Fermer"
+                                type="button"
+                                class="fr-btn--close fr-btn">
+                            Fermer
+                        </button>
+                    </div>
+                    <div class="modal-wizard-loading fr-modal__content">
+                        <div class="fr-my-6w fr-grid-row fr-grid-row--center">
+                            <span class="fr-icon-refresh-line generate-docs-spinner" aria-hidden="true"></span>
+                        </div>
+                    </div>
+                    <div class="modal-wizard-step" id="bulk-action-modal-step"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</dialog>
