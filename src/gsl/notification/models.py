@@ -194,16 +194,6 @@ class GeneratedDocument(models.Model):
     def __str__(self):
         return f"{self.verbose_name} #{self.id}"
 
-    def save(self, *args, **kwargs):
-        from gsl.notification.utils import generate_pdf_for_generated_document
-
-        if getattr(settings, "GENERATE_DOCUMENT_SIZE", True):
-            pdf_bytes = generate_pdf_for_generated_document(
-                self, with_qr_code=self.with_qr_code
-            )
-            self.size = len(pdf_bytes)
-        super().save(*args, **kwargs)
-
     def clean(self):
         if hasattr(self, "modele") and self.modele.type != self.type:
             raise ValidationError("Le modèle doit être du même type que le document.")

@@ -1,7 +1,4 @@
-from unittest.mock import patch
-
 import pytest
-from django.test import override_settings
 
 from dn.sync.models import Dotation
 from gsl.core.tests.factories import CollegueFactory, PerimetreRegionalFactory
@@ -191,13 +188,7 @@ def test_generate_accepted_dotations_documents_form_overwrites_existing_document
 
 
 @pytest.mark.django_db
-@override_settings(GENERATE_DOCUMENT_SIZE=True)
-@patch(
-    "gsl.notification.utils.generate_pdf_for_generated_document", return_value=b"PDF"
-)
-def test_generate_accepted_dotations_documents_form_hide_qr_code_propagates(
-    mock_generate_pdf,
-):
+def test_generate_accepted_dotations_documents_form_hide_qr_code_propagates():
     user = CollegueFactory()
     enveloppe_projet = _make_accepted_enveloppe_projet(Dotation.DETR)
     projet = enveloppe_projet.projet
@@ -217,9 +208,9 @@ def test_generate_accepted_dotations_documents_form_hide_qr_code_propagates(
     assert form.is_valid(), form.errors
     form.save()
 
-    assert mock_generate_pdf.call_count == 2
-    for call in mock_generate_pdf.call_args_list:
-        assert call.kwargs["with_qr_code"] is False
+    documents = GeneratedDocument.objects.filter(enveloppe_projet=enveloppe_projet)
+    assert documents.count() == 2
+    assert not documents.filter(with_qr_code=True).exists()
 
 
 @pytest.mark.django_db
