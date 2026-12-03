@@ -15,7 +15,8 @@ logger = logging.getLogger(__name__)
 def run_bulk_actions_job(job_id: str) -> None:
     """
     Processes every object of `job` one at a time, so a failure on one is
-    recorded in the report and the next one is attempted.
+    recorded in the report and the next one is attempted. Any other exception
+    stops the job before its handler's finalize.
     """
     job = BulkActionsJob.objects.select_related("created_by").get(pk=job_id)
     handler = JOB_HANDLERS[job.action]
@@ -27,6 +28,8 @@ def run_bulk_actions_job(job_id: str) -> None:
                 job.record_error(obj.pk, str(obj), str(exc))
             else:
                 job.record_success()
+        if handler.finalize is not None:
+            handler.finalize(job)
 
 
 @shared_task

@@ -10,17 +10,15 @@ from django.test import override_settings
 from freezegun import freeze_time
 
 from dn.sync.models import Dotation
+from gsl.core.models import BulkActionsJob
 from gsl.core.tests.factories import (
     ClientWithLoggedUserFactory,
     CollegueFactory,
     PerimetreFactory,
 )
-from gsl.notification.forms.bulk_generation import (
-    EXPORT_FORMAT_ONE_PDF_ALL,
-    EXPORT_FORMAT_ONE_PDF_PER_DOC,
-    GenerateDocumentsModeleSelectionForm,
-)
-from gsl.notification.models import ExportJob, GeneratedDocument
+from gsl.notification.exports import ExportFormat
+from gsl.notification.forms.bulk_generation import GenerateDocumentsModeleSelectionForm
+from gsl.notification.models import GeneratedDocument
 from gsl.notification.tests.factories import (
     LettreRefusFactory,
     ModeleLettreRefusFactory,
@@ -85,13 +83,10 @@ def _wizard_url(dotation=Dotation.DETR):
     return reverse("bulk-action", args=[dotation, "generate_refus"])
 
 
-def _status_url(dotation, job_id):
+def _status_url(job):
     from django.urls import reverse
 
-    return reverse(
-        "gsl_notification:generate-refus-documents-status",
-        kwargs={"dotation": dotation, "job_id": job_id},
-    )
+    return reverse("bulk-action-progress", args=[job.pk])
 
 
 def _wizard_step_data(current_step, fields, prefix=WIZARD_PREFIX_DETR):
@@ -281,7 +276,7 @@ def _drive_through_step_format(
     *,
     modele_id,
     overwrite_strategy=None,
-    export_format=EXPORT_FORMAT_ONE_PDF_PER_DOC,
+    export_format=ExportFormat.PER_DOCUMENT,
     dotation=Dotation.DETR,
 ):
     """Walk the wizard from launch through a step_format submit.
@@ -325,8 +320,8 @@ def _post_step_create(client, dotation=Dotation.DETR):
     """POST step_create then poll the status endpoint; returns the final success
     response."""
     polling_response = _post_step_create_raw(client, dotation)
-    job_id = polling_response.context["job_id"]
-    return client.get(_status_url(dotation, job_id), **HTMX_HEADERS)
+    job = polling_response.context["job"]
+    return client.get(_status_url(job), **HTMX_HEADERS)
 
 
 def test_wizard_step_format_renders_loading_body(
@@ -350,8 +345,7 @@ def test_wizard_step_create_returns_polling_template(
     )
     response = _post_step_create_raw(client)
     assert response.status_code == 200
-    assert TEMPLATE_BASE + "export_progress.html" in _template_names(response)
-    assert "job_id" in response.context
+    assert "gsl_core/modal_wizard/progress.html" in _template_names(response)
     assert "job" in response.context
 
 
@@ -365,7 +359,6 @@ def test_wizard_step_create_creates_documents_and_returns_success(
     assert response.status_code == 200
     assert TEMPLATE_BASE + "success.html" in _template_names(response)
     assert response.context["doc_count"] == 3
-    assert len(list(response.context["refreshed_enveloppe_projets"])) == 3
     for dp in enveloppe_projets:
         dp.refresh_from_db()
         refus = dp.generated_document(GeneratedDocument.Type.LETTRE_REFUS)
@@ -468,16 +461,13 @@ def test_wizard_step_create_remplacer_when_all_covered_replaces_all(
         assert refus.modele == detr_refus_modele
 
 
-def test_export_job_attr_names_and_document_type(
-    client, enveloppe_projets, detr_refus_modele
-):
+def test_export_job_document_type(client, enveloppe_projets, detr_refus_modele):
     _drive_through_step_format(
         client, enveloppe_projets, modele_id=detr_refus_modele.id
     )
     _post_step_create(client)
-    job = ExportJob.objects.latest("created_at")
-    assert job.attr_names == [GeneratedDocument.Type.LETTRE_REFUS]
-    assert job.document_type == GeneratedDocument.Type.LETTRE_REFUS
+    job = BulkActionsJob.objects.latest("created_at")
+    assert job.params["document_type"] == GeneratedDocument.Type.LETTRE_REFUS
 
 
 ## Export-format coverage
@@ -491,7 +481,7 @@ def test_export_one_pdf_per_doc_multi_returns_zip(
         client,
         enveloppe_projets,
         modele_id=detr_refus_modele.id,
-        export_format=EXPORT_FORMAT_ONE_PDF_PER_DOC,
+        export_format=ExportFormat.PER_DOCUMENT,
     )
     response = _post_step_create(client)
     assert response.status_code == 200
@@ -511,7 +501,7 @@ def test_export_one_pdf_all_merges_into_single_pdf(
         client,
         enveloppe_projets,
         modele_id=detr_refus_modele.id,
-        export_format=EXPORT_FORMAT_ONE_PDF_ALL,
+        export_format=ExportFormat.MERGED,
     )
     response = _post_step_create(client)
     assert response.status_code == 200
