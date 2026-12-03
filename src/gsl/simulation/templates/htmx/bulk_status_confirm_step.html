@@ -1,0 +1,49 @@
+{% extends "gsl_core/modal_wizard/form_step_base.html" %}
+{% load custom_pluralize simulation_filters %}
+{% block stepper %}
+{% endblock stepper %}
+{% block content %}
+    {% if skipped_count %}
+        <div class="fr-alert fr-alert--warning fr-alert--sm fr-mt-3w"
+             role="status">
+            <p>
+                {{ skipped_count }} projet{{ skipped_count|custom_pluralize }} de la sélection
+                {{ skipped_count|pluralize:"a,ont" }} été notifié{{ skipped_count|custom_pluralize }} et ne
+                {{ skipped_count|pluralize:"peut,peuvent" }} plus être modifié{{ skipped_count|custom_pluralize }}.
+            </p>
+        </div>
+    {% endif %}
+    {% if blockers_summary %}
+        <div class="fr-alert fr-alert--warning fr-mt-3w" role="alert">
+            <h3 class="fr-alert__title">Ces projets ne peuvent pas passer à ce statut</h3>
+            {% for message, labels in blockers_summary.items %}
+                <p class="fr-mb-0">{{ message }}</p>
+                <ul>
+                    {% for label in labels %}<li>{{ label }}</li>{% endfor %}
+                </ul>
+            {% endfor %}
+        </div>
+    {% endif %}
+    {% with count=simulation_projets|length %}
+        <p class="fr-mt-3w">
+            Vous allez passer {{ count }} projet{{ count|custom_pluralize }} au statut
+            <strong>{{ target_status|status_to_label|split_symbol_and_status|safe }}</strong>.
+        </p>
+    {% endwith %}
+    <p>
+        Cette opération peut mettre à jour Démarches Numériques. Elle peut prendre
+        plusieurs minutes et ne doit pas être interrompue.
+    </p>
+{% endblock content %}
+{% block footer_buttons %}
+    <li>
+        <button type="submit" class="fr-btn">Modifier</button>
+    </li>
+    <li>
+        <button class="fr-btn fr-btn--secondary"
+                aria-controls="{{ modal_id }}"
+                type="button">
+            Annuler
+        </button>
+    </li>
+{% endblock footer_buttons %}

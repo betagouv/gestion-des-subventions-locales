@@ -511,7 +511,7 @@ def test_edit_assiette_post_keeps_bulk_status_checkbox_in_row(
     content = response.content.decode()
     assert f'id="bulk-status-checkbox-{accepted_simulation_projet.pk}"' in content
     assert 'data-bulk-selection-target="rowCheckbox"' in content
-    assert 'data-actions="change_status"' in content
+    assert 'data-actions="simulation_status"' in content
 
 
 def test_edit_assiette_post_with_wrong_value_returns_form_with_errors(

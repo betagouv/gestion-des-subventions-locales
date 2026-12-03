@@ -84,6 +84,7 @@ class BaseGenerateDocumentsWizard(HtmxModalWizardMixin, SessionWizardView):
     - document_type: the kind of documents the run generates.
     """
 
+    PAGE = "programmation"
     STATUS_URL_NAME: str = ""
 
     def get_storage_namespace(self):

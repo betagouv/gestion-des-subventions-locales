@@ -3,10 +3,15 @@ from django.urls import path
 from django.views.generic import TemplateView
 
 from . import views
-from .bulk_actions import bulk_action_wizard
+from .bulk_actions import bulk_action_progress, bulk_action_wizard
 from .campagne import ChangeCampagneView
 
 urlpatterns = [
+    path(
+        "actions-en-masse/<uuid:pk>/",
+        bulk_action_progress,
+        name="bulk-action-progress",
+    ),
     path(
         "actions-en-masse/<str:dotation>/<str:action>/",
         bulk_action_wizard,

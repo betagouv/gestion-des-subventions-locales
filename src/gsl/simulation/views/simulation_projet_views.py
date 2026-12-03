@@ -1,18 +1,15 @@
 from urllib.parse import parse_qs, urlparse
 
 from django.contrib import messages
-from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
-from django.views.generic import DetailView, TemplateView, UpdateView
+from django.views.generic import DetailView, UpdateView
 from django.views.generic.edit import BaseUpdateView
 from django_htmx.http import (
     HttpResponseClientRedirect,
-    HttpResponseClientRefresh,
     trigger_client_event,
 )
 
@@ -23,7 +20,6 @@ from gsl.core.exceptions import Http404
 from gsl.core.matomo import queue_matomo_event
 from gsl.core.matomo_constants import (
     MATOMO_ACTION_CHANGEMENT_STATUT,
-    MATOMO_ACTION_CHANGEMENT_STATUT_BULK,
     MATOMO_ACTION_CHANGEMENT_STATUT_CONFIRME,
     MATOMO_ACTION_CHANGEMENT_STATUT_SANS_NOTIFICATION_DEMANDE_CONFIRMATION,
     MATOMO_ACTION_MODIFICATION_ASSIETTE,
@@ -53,7 +49,6 @@ from ..models import (
     SimulationProjetQuerySet,
 )
 from ..table_columns import SIMULATION_TABLE_COLUMNS
-from .bulk_status_job_views import BULK_STATUS_MODAL_ID
 
 
 class SimulationTableCellEditMixin(UpdateView):
@@ -218,6 +213,7 @@ class RefreshSimulationRowView(DetailView):
                 "projet": simulation_projet.projet,
                 "columns": SIMULATION_TABLE_COLUMNS,
                 "dotations": Dotation.values,
+                "hx_swap_oob": True,
             }
         )
         return context
@@ -435,195 +431,6 @@ def _render_amount_confirmation_modal(
     return trigger_client_event(
         response, "click", {"target": f"#{modal_id}-button"}, after="settle"
     )
-
-
-@method_decorator(htmx_only, name="dispatch")
-@method_decorator(require_POST, name="dispatch")
-class BulkSimulationProjetStatusUpdateView(OpenHtmxModalMixin, TemplateView):
-    """
-    Bulk status change entry point. For transitions that do NOT touch DN
-    (pending → pending), commits all rows in a single transaction and triggers
-    a page refresh. For transitions that DO touch DN (target = accepted, or at
-    least one selected row currently accepted), returns an HTMX confirmation
-    modal that chains to the async job flow in `BulkStatusJobStartView`.
-
-    Reuses `SimulationProjetStatusForm.save()` per row so the single-row
-    behavior stays authoritative.
-    """
-
-    modal_id = BULK_STATUS_MODAL_ID
-    http_method_names = ["post"]
-
-    @staticmethod
-    def applies_to(simulation_projet) -> bool:
-        return not simulation_projet.enveloppe_projet.is_notified
-
-    def post(self, request, *args, **kwargs):
-        target_status = kwargs["status"]
-        if target_status not in dict(SimulationProjet.STATUS_CHOICES):
-            raise Http404(user_message="Statut de simulation invalide")
-
-        raw_ids = request.POST.get("simulation_projet_ids", "")
-        try:
-            ids = [int(i) for i in raw_ids.split(",") if i.strip()]
-        except ValueError:
-            raise Http404(user_message="Identifiants de projets invalides")
-
-        if not ids:
-            messages.error(
-                request, "Aucun projet sélectionné pour le changement de statut."
-            )
-            return HttpResponseClientRefresh()
-
-        all_projets = list(
-            SimulationProjet.objects.active()
-            .in_user_perimeter(request.user)
-            .filter(id__in=ids)
-            .select_related(
-                "enveloppe_projet",
-                "enveloppe_projet__projet",
-                "enveloppe_projet__projet__dossier_ds",
-                "simulation",
-                "simulation__enveloppe",
-            )
-        )
-        if {sp.id for sp in all_projets} != set(ids):
-            raise Http404(
-                user_message=(
-                    "Un ou plusieurs des projets sélectionnés n'est pas accessible "
-                    "(identifiant inconnu ou hors de votre périmètre)."
-                )
-            )
-
-        if not all(self.applies_to(sp) for sp in all_projets):
-            raise Http404(
-                user_message=(
-                    "Un ou plusieurs des projets sélectionnés a déjà été notifié "
-                    "et ne peut plus être modifié."
-                )
-            )
-
-        needs_dn = self._needs_ds_confirmation(target_status, all_projets)
-
-        if needs_dn and not request.user.ds_id:
-            return self._render_simple_modal(
-                "htmx/bulk_status_missing_ds_profile_modal.html"
-            )
-
-        valid_projets, blockers = self._preflight(all_projets, target_status)
-
-        if not valid_projets:
-            return self._render_simple_modal(
-                "htmx/bulk_status_nothing_modifiable_modal.html"
-            )
-
-        if blockers:
-            return self._render_preflight_modal(
-                target_status=target_status,
-                valid_projets=[sp for sp, _form in valid_projets],
-                blockers=blockers,
-            )
-
-        if needs_dn:
-            return self._render_confirmation_modal(
-                target_status, [sp for sp, _form in valid_projets]
-            )
-
-        return self._commit_non_dn(request, target_status, valid_projets)
-
-    @staticmethod
-    def _preflight(candidate_projets, target_status):
-        """
-        Split candidates into rows that can transition to `target_status` and
-        rows that can't. Reuses `SimulationProjetStatusForm.clean()` (the same
-        validation used by the single-row flow) per row.
-
-        Returns `(valid_projets, blockers)` where each entry in `valid_projets`
-        is a `(simulation_projet, bound_form)` tuple — the caller that commits
-        the transition reuses the already-validated form. Each blocker carries
-        only a `reason_code` — the template groups by reason and picks a
-        bulk-specific sentence per code.
-        """
-        valid_projets = []
-        blockers = []
-        for sp in candidate_projets:
-            form = SimulationProjetStatusForm(
-                data={}, instance=sp, status=target_status
-            )
-            if form.is_valid():
-                valid_projets.append((sp, form))
-                continue
-
-            first = next(
-                (err for errs in form.errors.as_data().values() for err in errs),
-                None,
-            )
-            blockers.append(
-                {"reason_code": first.code if first and first.code else "invalid"}
-            )
-        return valid_projets, blockers
-
-    def _commit_non_dn(self, request, target_status, valid_projets):
-        with transaction.atomic():
-            for _sp, form in valid_projets:
-                form.save(user=request.user)
-
-        queue_matomo_event(
-            request,
-            MATOMO_CATEGORY_SIMULATION,
-            MATOMO_ACTION_CHANGEMENT_STATUT_BULK,
-            f"{target_status}:{len(valid_projets)}",
-        )
-
-        return trigger_client_event(
-            HttpResponseClientRedirect(
-                request.headers.get("HX-Current-URL", request.path)
-            ),
-            "bulk-status-updated",
-        )
-
-    @staticmethod
-    def _needs_ds_confirmation(target_status, simulation_projets):
-        if target_status == SimulationProjet.STATUS_ACCEPTED:
-            return True
-        return any(
-            sp.enveloppe_projet.status == ProjetStatus.ACCEPTED
-            for sp in simulation_projets
-        )
-
-    def _render_confirmation_modal(self, target_status, simulation_projets):
-        if not simulation_projets:
-            messages.error(
-                self.request, "Aucun projet sélectionné pour le changement de statut."
-            )
-            return HttpResponseClientRefresh()
-
-        self.template_name = "htmx/bulk_status_confirm_modal.html"
-        return self.render_to_response(
-            self.get_context_data(
-                target_status=target_status,
-                simulation_projets=simulation_projets,
-                simulation_projet_ids=",".join(str(sp.id) for sp in simulation_projets),
-            )
-        )
-
-    def _render_preflight_modal(self, target_status, valid_projets, blockers):
-        self.template_name = "htmx/bulk_status_preflight_modal.html"
-        return self.render_to_response(
-            self.get_context_data(
-                target_status=target_status,
-                valid_projets=valid_projets,
-                blockers=blockers,
-                simulation_projet_ids=",".join(str(sp.id) for sp in valid_projets),
-            )
-        )
-
-    def _render_simple_modal(self, template_name):
-        self.template_name = template_name
-        return self.render_to_response(self.get_context_data())
-
-
-BULK_ACTIONS = {"change_status": BulkSimulationProjetStatusUpdateView}
 
 
 @method_decorator(htmx_only, name="dispatch")

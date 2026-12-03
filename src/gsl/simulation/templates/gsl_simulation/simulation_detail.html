@@ -36,7 +36,10 @@
     {% include "includes/_enveloppe_summary.html" with hide_actions=True %}
     {% include "includes/_projet_list_filters.html" %}
 
-    <div id="simulation-table-wrapper" data-controller="bulk-selection">
+    <div id="simulation-table-wrapper"
+         data-controller="bulk-selection"
+         data-action="bulk-action-done->bulk-selection#clearSelection">
+        {% include "gsl_core/_bulk_action_modal.html" %}
         {% include "includes/_simulation_bulk_actions_toolbar.html" %}
         <div class="fr-table fr-table--multiline fr-table--sm fr-table--no-caption gsl-projet-table"
              id="simulation-projet-table"
@@ -95,8 +98,6 @@
                 </div>
             </div>
         </div>
-
-        <div id="bulk-status-modal-host"></div>
     </div>
 
 {% endblock content %}
