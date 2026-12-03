@@ -213,6 +213,7 @@ class RefreshSimulationRowView(DetailView):
                 "projet": simulation_projet.projet,
                 "columns": SIMULATION_TABLE_COLUMNS,
                 "dotations": Dotation.values,
+                "hx_swap_oob": True,
             }
         )
         return context
