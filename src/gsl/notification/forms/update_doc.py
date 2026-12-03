@@ -18,7 +18,6 @@ class GeneratedDocumentForm(forms.ModelForm, DsfrBaseForm):
             "created_by",
             "enveloppe_projet",
             "modele",
-            "with_qr_code",
         )
 
 
