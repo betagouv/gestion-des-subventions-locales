@@ -190,9 +190,7 @@ def test_launch_with_valid_ids_renders_type_selection_step_dialog(
 def test_launch_no_projects_renders_error_body(client):
     response = _post_launch(client, ids="")
     assert response.status_code == 200
-    assert response.templates[0].name == (
-        "gsl_notification/modal/bulk_generation/launch.html"
-    )
+    assert response.templates[0].name == "gsl_core/modal_wizard/launch.html"
     form = response.context["form"]
     assert "Aucun projet à notifier." in " ".join(form.errors.get("ids", []))
     assert "HX-Location" not in response.headers
@@ -205,9 +203,7 @@ def test_launch_wrong_perimetre_renders_error_body(client):
     )
     response = _post_launch(client, ids=str(wrong_enveloppe_projet.id))
     assert response.status_code == 200
-    assert response.templates[0].name == (
-        "gsl_notification/modal/bulk_generation/launch.html"
-    )
+    assert response.templates[0].name == "gsl_core/modal_wizard/launch.html"
     form = response.context["form"]
     assert "choix valide" in " ".join(form.errors.get("ids", []))
 
@@ -522,9 +518,7 @@ def test_wizard_create_step_aborts_when_projets_became_ineligible(
     response = _post_create_step_raw(client)
 
     assert response.status_code == 200
-    assert response.templates[0].name == (
-        "gsl_notification/modal/bulk_generation/launch.html"
-    )
+    assert response.templates[0].name == "gsl_core/modal_wizard/launch.html"
     assert "Aucun projet à notifier." in response.content.decode()
     assert ExportJob.objects.count() == 0
     assert (
