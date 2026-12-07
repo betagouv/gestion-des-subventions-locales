@@ -51,7 +51,7 @@
             <div id="notified-block" {% if oob %}hx-swap-oob="true"{% endif %}>
                 <h3 class="fr-mt-6w">4 - Notification{% if notifications|length > 1 %}s{% endif %}</h3>
                 {% if notifications %}
-                    <div class="fr-table fr-table--bordered fr-mt-3w">
+                    <div class="fr-table fr-table--bordered fr-table--no-scroll fr-mt-3w">
                         <div class="fr-table__wrapper">
                             <div class="fr-table__container">
                                 <div class="fr-table__content">
@@ -70,7 +70,7 @@
                                                 <tr>
                                                     <td>{{ notification.created_at|date:"d/m/Y H\hi" }}</td>
                                                     <td>{{ notification.actor_name }}</td>
-                                                    <td class="keep-breaklines">{{ notification.details|default:"—" }}</td>
+                                                    <td class="keep-breaklines">{{ notification.details|default:"—"|linebreaks }}</td>
                                                     <td>
                                                         {% if notification.document %}
                                                             <a href="{{ notification.document.url }}"
