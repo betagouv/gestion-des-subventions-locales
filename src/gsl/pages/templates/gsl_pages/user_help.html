@@ -20,12 +20,13 @@
     href="https://turgot-s3.s3.fr-par.scw.cloud/docs/Guide%20utilisateur%20-%20TURGOT.pdf">guide d'utilisation</a>.
             </p>
             <p>Vous pouvez aussi visionner la vidéo de présentation de Turgot.</p>
-            <video controls width="100%">
-                <source src="https://turgot-video.s3.fr-par.scw.cloud/video-turgot-demo.webm"
-                        type="video/webm"
-                        nonce="{{ csp_nonce }}">
-                Votre navigateur ne supporte pas la balise vidéo.
-            </video>
+            <div class="fr-responsive-vid">
+                <iframe class="fr-responsive-vid__player"
+                        title="Vidéo de présentation de Turgot"
+                        src="https://tube.numerique.gouv.fr/videos/embed/7VuFjumtk6g2oXMPs3Uq4Z"
+                        allowfullscreen
+                        sandbox="allow-same-origin allow-scripts allow-popups allow-forms"></iframe>
+            </div>
 
             <h2 class="fr-mt-5w">Foire aux questions</h2>
             <div class="fr-accordions-group">
