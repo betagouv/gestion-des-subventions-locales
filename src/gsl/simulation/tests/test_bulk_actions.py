@@ -5,6 +5,7 @@ import pytest
 
 from dn.sync.exceptions import DsServiceException
 from gsl.core.models import BulkActionsJob
+from gsl.core.tasks import run_bulk_actions_job
 from gsl.core.tests.factories import (
     CollegueWithDSProfileFactory,
     PerimetreDepartementalFactory,
@@ -12,7 +13,6 @@ from gsl.core.tests.factories import (
 from gsl.programmation.tests.factories import DetrEnveloppeFactory
 
 from ..models import SimulationProjet
-from ..tasks import run_bulk_status_job
 from .factories import BulkStatusJobFactory, SimulationFactory, make_detr_simu_projet
 
 pytestmark = pytest.mark.django_db
@@ -50,7 +50,7 @@ def _make_job(simulation, collegue, simulation_projets, target_status):
     )
 
 
-def test_run_bulk_status_job_to_provisional_accepted_updates_all_rows(
+def test_bulk_status_job_to_provisional_accepted_updates_all_rows(
     collegue, perimetre, simulation
 ):
     sp1 = _make_simu_projet(perimetre, simulation)
@@ -59,7 +59,7 @@ def test_run_bulk_status_job_to_provisional_accepted_updates_all_rows(
         simulation, collegue, [sp1, sp2], SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED
     )
 
-    run_bulk_status_job(str(job.pk))
+    run_bulk_actions_job(str(job.pk))
 
     job.refresh_from_db()
     assert job.status == BulkActionsJob.Status.DONE
@@ -70,7 +70,7 @@ def test_run_bulk_status_job_to_provisional_accepted_updates_all_rows(
         assert sp.status == SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED
 
 
-def test_run_bulk_status_job_to_accepted_fires_ds_mutation_per_row(
+def test_bulk_status_job_to_accepted_fires_ds_mutation_per_row(
     collegue, perimetre, simulation
 ):
     sp = _make_simu_projet(perimetre, simulation)
@@ -79,7 +79,7 @@ def test_run_bulk_status_job_to_accepted_fires_ds_mutation_per_row(
     with mock.patch(
         "gsl.projet.models.enveloppe_projet.DsService.update_ds_annotations_for_one_dotation"
     ) as ds_mock:
-        run_bulk_status_job(str(job.pk))
+        run_bulk_actions_job(str(job.pk))
 
     assert ds_mock.called
     sp.refresh_from_db()
@@ -89,7 +89,7 @@ def test_run_bulk_status_job_to_accepted_fires_ds_mutation_per_row(
     assert job.report == []
 
 
-def test_run_bulk_status_job_continues_when_one_row_fails_ds(
+def test_bulk_status_job_continues_when_one_row_fails_ds(
     collegue, perimetre, simulation
 ):
     sp_ok_1 = _make_simu_projet(perimetre, simulation)
@@ -115,7 +115,7 @@ def test_run_bulk_status_job_continues_when_one_row_fails_ds(
         "gsl.projet.models.enveloppe_projet.DsService.update_ds_annotations_for_one_dotation",
         side_effect=side_effect,
     ):
-        run_bulk_status_job(str(job.pk))
+        run_bulk_actions_job(str(job.pk))
 
     job.refresh_from_db()
     assert job.status == BulkActionsJob.Status.DONE
@@ -134,7 +134,7 @@ def test_run_bulk_status_job_continues_when_one_row_fails_ds(
     assert sp_fails.status == SimulationProjet.STATUS_PROCESSING
 
 
-def test_run_bulk_status_job_records_validation_error_for_missing_assiette(
+def test_bulk_status_job_records_validation_error_for_missing_assiette(
     collegue, perimetre, simulation
 ):
     sp = _make_simu_projet(perimetre, simulation, assiette=None)
@@ -143,7 +143,7 @@ def test_run_bulk_status_job_records_validation_error_for_missing_assiette(
     with mock.patch(
         "gsl.projet.models.enveloppe_projet.DsService.update_ds_annotations_for_one_dotation"
     ) as ds_mock:
-        run_bulk_status_job(str(job.pk))
+        run_bulk_actions_job(str(job.pk))
 
     ds_mock.assert_not_called()
     job.refresh_from_db()
@@ -154,7 +154,7 @@ def test_run_bulk_status_job_records_validation_error_for_missing_assiette(
     assert sp.status == SimulationProjet.STATUS_PROCESSING
 
 
-def test_run_bulk_status_job_lets_unexpected_exception_propagate(
+def test_bulk_status_job_lets_unexpected_exception_propagate(
     collegue, perimetre, simulation
 ):
     sp1 = _make_simu_projet(perimetre, simulation)
@@ -177,12 +177,12 @@ def test_run_bulk_status_job_lets_unexpected_exception_propagate(
         return original_save(self, *args, **kwargs)
 
     with mock.patch(
-        "gsl.simulation.tasks.SimulationProjetStatusForm.save",
+        "gsl.simulation.bulk_actions.SimulationProjetStatusForm.save",
         autospec=True,
         side_effect=side_effect,
     ):
         with pytest.raises(RuntimeError, match="boom"):
-            run_bulk_status_job(str(job.pk))
+            run_bulk_actions_job(str(job.pk))
 
     job.refresh_from_db()
     # The outer finally marks the job DONE with the crash sentinel so the UI
@@ -200,7 +200,7 @@ def test_run_bulk_status_job_lets_unexpected_exception_propagate(
     assert sp3.status == SimulationProjet.STATUS_PROCESSING
 
 
-def test_run_bulk_status_job_preserves_recorded_errors_when_crashing(
+def test_bulk_status_job_preserves_recorded_errors_when_crashing(
     collegue, perimetre, simulation
 ):
     sp1 = _make_simu_projet(perimetre, simulation)
@@ -234,13 +234,13 @@ def test_run_bulk_status_job_preserves_recorded_errors_when_crashing(
             side_effect=ds_side_effect,
         ),
         mock.patch(
-            "gsl.simulation.tasks.SimulationProjetStatusForm.save",
+            "gsl.simulation.bulk_actions.SimulationProjetStatusForm.save",
             autospec=True,
             side_effect=save_side_effect,
         ),
         pytest.raises(RuntimeError, match="boom"),
     ):
-        run_bulk_status_job(str(job.pk))
+        run_bulk_actions_job(str(job.pk))
 
     job.refresh_from_db()
     assert job.status == BulkActionsJob.Status.DONE
@@ -255,7 +255,7 @@ def test_run_bulk_status_job_preserves_recorded_errors_when_crashing(
     assert "interrompu" in sentinel["message"].lower()
 
 
-def test_run_bulk_status_job_records_transition_not_allowed_per_row(
+def test_bulk_status_job_records_transition_not_allowed_per_row(
     collegue, perimetre, simulation
 ):
     from django_fsm import TransitionNotAllowed
@@ -279,11 +279,11 @@ def test_run_bulk_status_job_records_transition_not_allowed_per_row(
         return original_save(self, *args, **kwargs)
 
     with mock.patch(
-        "gsl.simulation.tasks.SimulationProjetStatusForm.save",
+        "gsl.simulation.bulk_actions.SimulationProjetStatusForm.save",
         autospec=True,
         side_effect=side_effect,
     ):
-        run_bulk_status_job(str(job.pk))
+        run_bulk_actions_job(str(job.pk))
 
     job.refresh_from_db()
     assert job.status == BulkActionsJob.Status.DONE
@@ -293,7 +293,7 @@ def test_run_bulk_status_job_records_transition_not_allowed_per_row(
     assert "le changement de statut n'est plus possible" in job.report[0]["message"]
 
 
-def test_run_bulk_status_job_records_validation_error_per_row(
+def test_bulk_status_job_records_validation_error_per_row(
     collegue, perimetre, simulation
 ):
     from django.core.exceptions import ValidationError as DjValidationError
@@ -317,11 +317,11 @@ def test_run_bulk_status_job_records_validation_error_per_row(
         return original_save(self, *args, **kwargs)
 
     with mock.patch(
-        "gsl.simulation.tasks.SimulationProjetStatusForm.save",
+        "gsl.simulation.bulk_actions.SimulationProjetStatusForm.save",
         autospec=True,
         side_effect=side_effect,
     ):
-        run_bulk_status_job(str(job.pk))
+        run_bulk_actions_job(str(job.pk))
 
     job.refresh_from_db()
     assert job.status == BulkActionsJob.Status.DONE
@@ -331,7 +331,7 @@ def test_run_bulk_status_job_records_validation_error_per_row(
     assert "Dotation incohérente" in job.report[0]["message"]
 
 
-def test_run_bulk_status_job_marks_done_when_loop_setup_fails(
+def test_bulk_status_job_marks_done_when_loop_setup_fails(
     collegue, perimetre, simulation
 ):
     sp = _make_simu_projet(perimetre, simulation)
@@ -340,11 +340,11 @@ def test_run_bulk_status_job_marks_done_when_loop_setup_fails(
     )
 
     with mock.patch(
-        "gsl.simulation.tasks.SimulationProjet.objects.filter",
+        "gsl.simulation.bulk_actions.SimulationProjet.objects.filter",
         side_effect=RuntimeError("db boom"),
     ):
         with pytest.raises(RuntimeError, match="db boom"):
-            run_bulk_status_job(str(job.pk))
+            run_bulk_actions_job(str(job.pk))
 
     job.refresh_from_db()
     assert job.status == BulkActionsJob.Status.DONE
@@ -352,7 +352,7 @@ def test_run_bulk_status_job_marks_done_when_loop_setup_fails(
     assert "interrompu" in job.report[0]["message"].lower()
 
 
-def test_run_bulk_status_job_records_error_for_notified_projects(
+def test_bulk_status_job_records_error_for_notified_projects(
     collegue, perimetre, simulation
 ):
     sp = _make_simu_projet(perimetre, simulation)
@@ -362,7 +362,7 @@ def test_run_bulk_status_job_records_error_for_notified_projects(
         simulation, collegue, [sp], SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED
     )
 
-    run_bulk_status_job(str(job.pk))
+    run_bulk_actions_job(str(job.pk))
 
     sp.refresh_from_db()
     assert sp.status == SimulationProjet.STATUS_PROCESSING

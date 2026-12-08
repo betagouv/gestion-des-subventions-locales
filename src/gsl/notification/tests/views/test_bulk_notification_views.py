@@ -7,13 +7,13 @@ from django.utils import timezone
 from dn.sync.exceptions import DsServiceException
 from dn.sync.models import Dotation
 from gsl.core.models import BulkActionsJob
+from gsl.core.tasks import run_bulk_actions_job
 from gsl.core.tests.factories import (
     ClientWithLoggedUserFactory,
     CollegueWithDSProfileFactory,
     PerimetreDepartementalFactory,
 )
 from gsl.notification.models import UploadedDocument
-from gsl.notification.tasks import run_bulk_notification_job
 from gsl.notification.tests.factories import LettreEtArreteSignesFactory
 from gsl.programmation.constants import BulkAction
 from gsl.programmation.tests.factories import (
@@ -250,14 +250,14 @@ def test_task_skips_a_projet_notified_since_the_selection(
     refused = make_enveloppe_projet()
 
     with mock.patch(
-        "gsl.notification.views.bulk_notification_views.run_bulk_notification_job.delay"
+        "gsl.notification.views.bulk_notification_views.run_bulk_actions_job.delay"
     ):
         _post_start(client, refused)
     refused.notified_at = timezone.now()
     refused.save()
     job = BulkActionsJob.objects.get()
 
-    run_bulk_notification_job(str(job.pk))
+    run_bulk_actions_job(str(job.pk))
 
     job.refresh_from_db()
     assert "notifié depuis la sélection" in job.report[0]["message"]
@@ -303,13 +303,13 @@ def test_task_skips_a_projet_whose_signed_document_was_deleted(
     signed = make_enveloppe_projet(status=ProjetStatus.ACCEPTED, signed=True)
 
     with mock.patch(
-        "gsl.notification.views.bulk_notification_views.run_bulk_notification_job.delay"
+        "gsl.notification.views.bulk_notification_views.run_bulk_actions_job.delay"
     ):
         _post_start(client, signed, message="", kind=ACCEPTED)
     UploadedDocument.objects.filter(enveloppe_projet=signed).delete()
     job = BulkActionsJob.objects.get()
 
-    run_bulk_notification_job(str(job.pk))
+    run_bulk_actions_job(str(job.pk))
 
     job.refresh_from_db()
     assert "documents signés" in job.report[0]["message"]

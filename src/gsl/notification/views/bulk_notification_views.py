@@ -5,6 +5,7 @@ from django_htmx.http import trigger_client_event
 from formtools.wizard.views import SessionWizardView
 
 from dn.sync.models import Dotation
+from gsl.core.bulk_actions import LAUNCH_TEMPLATE, HtmxModalWizardMixin, Step
 from gsl.core.decorators import htmx_only
 from gsl.core.exceptions import Http404
 from gsl.core.matomo import queue_matomo_event
@@ -13,19 +14,14 @@ from gsl.core.matomo_constants import (
     MATOMO_CATEGORY_NOTIFICATION,
 )
 from gsl.core.models import BulkActionsJob
+from gsl.core.tasks import run_bulk_actions_job
 from gsl.notification.forms.bulk_notification import (
     NotifyAcceptedLaunchForm,
     NotifyMessageForm,
     NotifyRefusLaunchForm,
 )
-from gsl.notification.tasks import run_bulk_notification_job
-from gsl.notification.views.generate_document_for_multiple_projets_views import (
-    HtmxModalWizardMixin,
-    Step,
-)
 
 TEMPLATES = "gsl_notification/modal/bulk_notification/"
-LAUNCH_TEMPLATE = "gsl_notification/modal/bulk_generation/launch.html"
 PROGRESS_TEMPLATE = TEMPLATES + "progress_step.html"
 LAUNCH_FORM_KWARGS = ("user", "dotation")
 
@@ -94,7 +90,7 @@ class BaseNotifyWizard(HtmxModalWizardMixin, SessionWizardView):
     def done(self, form_list, form_dict, **kwargs):
         launch_form, message_form = form_list
         job = message_form.save(launch_form.cleaned_data["ids"])
-        run_bulk_notification_job.delay(str(job.pk))
+        run_bulk_actions_job.delay(str(job.pk))
         queue_matomo_event(
             self.request,
             MATOMO_CATEGORY_NOTIFICATION,

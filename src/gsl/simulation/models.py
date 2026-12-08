@@ -300,7 +300,7 @@ class SimulationProjet(BaseModel):
         )
 
     def __str__(self):
-        return f"Simulation projet {self.pk}"
+        return str(self.projet)
 
     @property
     def projet(self):

@@ -13,10 +13,10 @@ from gsl.core.matomo_constants import (
     MATOMO_CATEGORY_SIMULATION,
 )
 from gsl.core.models import BulkActionsJob
+from gsl.core.tasks import run_bulk_actions_job
 
 from ..forms import BulkStatusJobForm
 from ..models import BULK_STATUS_ACTION, Simulation
-from ..tasks import run_bulk_status_job
 
 BULK_STATUS_MODAL_ID = "bulk-status-confirm-modal"
 
@@ -77,7 +77,7 @@ class BulkStatusJobStartView(FormView):
         # Tâche longue, déclenchée par un agent qui en attend le résultat :
         # priorité normale (défaut). En haute, elle bloquerait le worker unique
         # devant les tâches courtes non bloquantes.
-        run_bulk_status_job.delay(str(job.pk))
+        run_bulk_actions_job.delay(str(job.pk))
 
         queue_matomo_event(
             self.request,

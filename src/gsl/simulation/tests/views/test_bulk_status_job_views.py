@@ -62,7 +62,7 @@ def test_start_view_creates_job_and_enqueues_task(
     sp2 = _make_simu_projet(collegue, simulation)
 
     with mock.patch(
-        "gsl.simulation.views.bulk_status_job_views.run_bulk_status_job.delay"
+        "gsl.simulation.views.bulk_status_job_views.run_bulk_actions_job.delay"
     ) as task_delay:
         response = client_with_user_logged.post(
             reverse("simulation:bulk-status-job-start"),
@@ -93,7 +93,7 @@ def test_start_view_rejects_invalid_target_status(
 ):
     sp = _make_simu_projet(collegue, simulation)
     with mock.patch(
-        "gsl.simulation.views.bulk_status_job_views.run_bulk_status_job.delay"
+        "gsl.simulation.views.bulk_status_job_views.run_bulk_actions_job.delay"
     ) as task_delay:
         response = client_with_user_logged.post(
             reverse("simulation:bulk-status-job-start"),
@@ -130,7 +130,7 @@ def test_start_view_rejects_foreign_perimeter_ids(
     )
 
     with mock.patch(
-        "gsl.simulation.views.bulk_status_job_views.run_bulk_status_job.delay"
+        "gsl.simulation.views.bulk_status_job_views.run_bulk_actions_job.delay"
     ):
         response = client_with_user_logged.post(
             reverse("simulation:bulk-status-job-start"),
@@ -158,7 +158,7 @@ def test_start_view_refuses_duplicate_job_for_same_simulation(
     )
 
     with mock.patch(
-        "gsl.simulation.views.bulk_status_job_views.run_bulk_status_job.delay"
+        "gsl.simulation.views.bulk_status_job_views.run_bulk_actions_job.delay"
     ) as task_delay:
         response = client_with_user_logged.post(
             reverse("simulation:bulk-status-job-start"),
@@ -209,7 +209,7 @@ def test_start_view_handles_race_with_integrity_error(
 
     with (
         mock.patch(
-            "gsl.simulation.views.bulk_status_job_views.run_bulk_status_job.delay"
+            "gsl.simulation.views.bulk_status_job_views.run_bulk_actions_job.delay"
         ) as task_delay,
         mock.patch(
             "gsl.simulation.forms.BulkStatusJobForm.save",
@@ -248,7 +248,7 @@ def test_start_view_allows_new_job_once_previous_is_done(
     )
 
     with mock.patch(
-        "gsl.simulation.views.bulk_status_job_views.run_bulk_status_job.delay"
+        "gsl.simulation.views.bulk_status_job_views.run_bulk_actions_job.delay"
     ) as task_delay:
         response = client_with_user_logged.post(
             reverse("simulation:bulk-status-job-start"),

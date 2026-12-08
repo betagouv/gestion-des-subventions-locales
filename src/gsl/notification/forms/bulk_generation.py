@@ -6,6 +6,7 @@ from django.db import transaction
 from django.template.defaultfilters import pluralize
 from dsfr.forms import DsfrBaseForm
 
+from gsl.core.forms import CommaSeparatedModelMultipleChoiceField
 from gsl.historique.models import ProjetAction
 from gsl.notification.models import ExportJob, GeneratedDocument, ModeleDocument
 from gsl.notification.utils import get_modele_perimetres, replace_mentions_in_html
@@ -18,26 +19,6 @@ EXPORT_FORMAT_ONE_PDF_PER_DOC = ExportJob.EXPORT_FORMAT_ONE_PDF_PER_DOC
 EXPORT_FORMAT_ONE_PDF_ALL = ExportJob.EXPORT_FORMAT_ONE_PDF_ALL
 EXPORT_FORMAT_ONE_PDF_PER_PROJECT = ExportJob.EXPORT_FORMAT_ONE_PDF_PER_PROJECT
 EXPORT_FORMAT_ONE_PDF_ALL_GROUPED = ExportJob.EXPORT_FORMAT_ONE_PDF_ALL_GROUPED
-
-
-class EnveloppeProjetMultipleChoiceField(forms.ModelMultipleChoiceField):
-    """Hidden, CSV-encoded ModelMultipleChoiceField for EnveloppeProjet."""
-
-    widget = forms.HiddenInput
-
-    def to_python(self, value):
-        if not value:
-            return []
-        if isinstance(value, str):
-            return [int(i) for i in value.split(",") if i.strip().isdigit()]
-        return [int(i) for i in value if str(i).strip().isdigit()]
-
-    def clean(self, value):
-        # HiddenInput posts a CSV string; normalize to a list of pks before the
-        # parent's clean (which expects list/tuple after prepare_value).
-        if isinstance(value, str):
-            value = self.to_python(value)
-        return super().clean(value)
 
 
 SELECTED_TYPES_BY_CHOICE: dict[str, frozenset[GeneratedDocument.Type]] = {
@@ -86,7 +67,7 @@ class BaseGenerateDocumentsLaunchForm(BaseGenerateDocumentsForm):
 
     document: GeneratedDocument.Type
 
-    ids = EnveloppeProjetMultipleChoiceField(
+    ids = CommaSeparatedModelMultipleChoiceField(
         queryset=EnveloppeProjet.objects.none(),
         required=False,
     )
