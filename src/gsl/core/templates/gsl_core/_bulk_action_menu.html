@@ -1,0 +1,26 @@
+{% for item in items %}
+    <li>
+        <form hx-post="{% url "bulk-action" dotation item.action %}"
+              hx-target="#{{ modal_id }}-step"
+              hx-swap="outerHTML"
+              hx-indicator=".modal-wizard-body"
+              data-bulk-selection-target="action"
+              data-action-name="{{ item.action }}">
+            {% csrf_token %}
+            <input type="hidden" name="{{ item.prefix }}-current_step" value="launch">
+            <input type="hidden" name="launch-ids" value="" data-bulk-ids>
+            {% comment %}
+            Without data-fr-opened, DSFR reads an aria-controls button as a
+            closer and the click conceals instead of opening. It doesn't
+            preventDefault, so the same button can still submit the form.
+            {% endcomment %}
+            <button type="submit"
+                    class="fr-nav__link fr-btn--icon-left {{ item.icon }}"
+                    aria-controls="{{ modal_id }}"
+                    data-fr-opened="false"
+                    disabled>
+                {{ item.label }}
+            </button>
+        </form>
+    </li>
+{% endfor %}
