@@ -572,11 +572,17 @@ def generate_pdf_for_generated_document(
 
     When ``with_qr_code`` is False, a single, faster pass is rendered without
     any QR code.
+
+    The document's size is recorded on the way: it is only known once
+    rendered, and shown next to the download button.
     """
-    if not with_qr_code:
-        return generate_pdf_pass1(document)
-    first_pass_pdf = generate_pdf_pass1(document)
-    return generate_pdf_pass2(document, count_pdf_pages(first_pass_pdf))
+    pdf = generate_pdf_pass1(document)
+    if with_qr_code:
+        pdf = generate_pdf_pass2(document, count_pdf_pages(pdf))
+    if document.size != len(pdf):
+        GeneratedDocument.objects.filter(pk=document.pk).update(size=len(pdf))
+        document.size = len(pdf)
+    return pdf
 
 
 def generate_pdf_pass1(document: GeneratedDocument) -> bytes:

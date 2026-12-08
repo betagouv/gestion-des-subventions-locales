@@ -903,6 +903,8 @@ def test_document_download_url_with_correct_perimetre(
     assert response.status_code == 200
     assert response["Content-Type"] == "application/pdf"
     assert 'attachment; filename="' in response["Content-Disposition"]
+    doc.refresh_from_db()
+    assert doc.size == len(response.content)
 
 
 @pytest.mark.parametrize(

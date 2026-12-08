@@ -52,7 +52,8 @@
                                                 </a>
                                                 <a href="{{ document.get_download_url }}"
                                                    class="fr-btn fr-btn--sm fr-btn--secondary fr-icon-download-line">
-                                                    Télécharger ({{ document.size|filesizeformat }})
+                                                    Télécharger
+                                                    {% if document.size %}({{ document.size|filesizeformat }}){% endif %}
                                                 </a>
                                                 <a href="{% url "notification:modifier-document" document.enveloppe_projet.projet.id document.enveloppe_projet.dotation document.type %}"
                                                    class="fr-btn fr-btn--sm fr-btn--secondary fr-icon-edit-line">

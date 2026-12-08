@@ -533,6 +533,7 @@ def test_wizard_create_step_creates_documents_and_returns_success(
         dp.refresh_from_db()
         assert _lettre(dp).modele == detr_lettre_modele
         assert _lettre(dp).created_by == client.user
+        assert _lettre(dp).size > 0
 
     _, body = _read_storage_body(response.context["download_url"])
     assert body[:2] == b"PK"  # ZIP (3 docs)
