@@ -5,6 +5,7 @@ from django.db import IntegrityError
 from django.urls import reverse
 
 from dn.sync.models import Dotation
+from gsl.core.bulk_actions import LAUNCH_TEMPLATE
 from gsl.core.models import BulkActionsJob
 from gsl.core.tests.factories import (
     ClientWithLoggedUserFactory,
@@ -15,7 +16,7 @@ from gsl.programmation.tests.factories import DetrEnveloppeFactory
 from gsl.projet.constants import ProjetStatus
 from gsl.projet.tests.factories import EnveloppeProjetFactory
 
-from ...models import SimulationProjet
+from ...models import BULK_STATUS_ACTION, SimulationProjet
 from ..factories import (
     BulkStatusJobFactory,
     SimulationFactory,
@@ -55,23 +56,45 @@ def _make_simu_projet(collegue, simulation, **kwargs):
     return make_detr_simu_projet(collegue.perimetre, simulation, **kwargs)
 
 
+PREFIX = f"{BULK_STATUS_ACTION}_{Dotation.DETR}"
+TASK_DELAY = "gsl.simulation.views.bulk_status_views.run_bulk_actions_job.delay"
+ALREADY_RUNNING = "Un traitement est déjà en cours sur cette simulation."
+
+
+def _bulk_post(client, data):
+    return client.post(
+        reverse("bulk-action", args=[Dotation.DETR, BULK_STATUS_ACTION]),
+        data=data,
+        headers={"HX-Request": "true"},
+    )
+
+
+def _start(client, simulation, status, ids):
+    """Posts the launch step, then the confirm step, which starts the job."""
+    launch_data = {
+        f"{PREFIX}-current_step": "launch",
+        "launch-simulation": simulation.pk,
+        "launch-target_status": status,
+        "launch-ids": ids,
+    }
+    response = _bulk_post(client, launch_data)
+    if response.templates[0].name == LAUNCH_TEMPLATE:
+        return response
+    return _bulk_post(client, {f"{PREFIX}-current_step": "confirm"})
+
+
 def test_start_view_creates_job_and_enqueues_task(
     client_with_user_logged, collegue, simulation
 ):
     sp1 = _make_simu_projet(collegue, simulation)
     sp2 = _make_simu_projet(collegue, simulation)
 
-    with mock.patch(
-        "gsl.simulation.views.bulk_status_job_views.run_bulk_actions_job.delay"
-    ) as task_delay:
-        response = client_with_user_logged.post(
-            reverse("simulation:bulk-status-job-start"),
-            data={
-                "simulation": simulation.pk,
-                "target_status": SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
-                "simulation_projet_ids": f"{sp1.id},{sp2.id}",
-            },
-            headers={"HX-Request": "true"},
+    with mock.patch(TASK_DELAY) as task_delay:
+        response = _start(
+            client_with_user_logged,
+            simulation,
+            SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
+            f"{sp1.id},{sp2.id}",
         )
 
     assert response.status_code == 200
@@ -84,27 +107,17 @@ def test_start_view_creates_job_and_enqueues_task(
     assert job.total == 2
     assert job.processed == 0
     task_delay.assert_called_once_with(str(job.pk))
-    assert b"bulk-status-progress-body" in response.content
-    assert b"every 500ms" in response.content
+    assert reverse("bulk-action-progress", args=[job.pk]).encode() in response.content
+    assert b"every 1s" in response.content
 
 
 def test_start_view_rejects_invalid_target_status(
     client_with_user_logged, collegue, simulation
 ):
     sp = _make_simu_projet(collegue, simulation)
-    with mock.patch(
-        "gsl.simulation.views.bulk_status_job_views.run_bulk_actions_job.delay"
-    ) as task_delay:
-        response = client_with_user_logged.post(
-            reverse("simulation:bulk-status-job-start"),
-            data={
-                "simulation": simulation.pk,
-                "target_status": "invalid",
-                "simulation_projet_ids": f"{sp.id}",
-            },
-            headers={"HX-Request": "true"},
-        )
-    assert response.status_code == 404
+    with mock.patch(TASK_DELAY) as task_delay:
+        response = _start(client_with_user_logged, simulation, "invalid", f"{sp.id}")
+    assert response.templates[0].name == LAUNCH_TEMPLATE
     assert BulkActionsJob.objects.count() == 0
     task_delay.assert_not_called()
 
@@ -129,19 +142,14 @@ def test_start_view_rejects_foreign_perimeter_ids(
         simulation=other_simu,
     )
 
-    with mock.patch(
-        "gsl.simulation.views.bulk_status_job_views.run_bulk_actions_job.delay"
-    ):
-        response = client_with_user_logged.post(
-            reverse("simulation:bulk-status-job-start"),
-            data={
-                "simulation": simulation.pk,
-                "target_status": SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
-                "simulation_projet_ids": f"{mine.id},{outsider.id}",
-            },
-            headers={"HX-Request": "true"},
+    with mock.patch(TASK_DELAY):
+        response = _start(
+            client_with_user_logged,
+            simulation,
+            SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
+            f"{mine.id},{outsider.id}",
         )
-    assert response.status_code == 404
+    assert response.templates[0].name == LAUNCH_TEMPLATE
     assert BulkActionsJob.objects.count() == 0
 
 
@@ -157,29 +165,18 @@ def test_start_view_refuses_duplicate_job_for_same_simulation(
         status=BulkActionsJob.Status.RUNNING,
     )
 
-    with mock.patch(
-        "gsl.simulation.views.bulk_status_job_views.run_bulk_actions_job.delay"
-    ) as task_delay:
-        response = client_with_user_logged.post(
-            reverse("simulation:bulk-status-job-start"),
-            data={
-                "simulation": simulation.pk,
-                "target_status": SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
-                "simulation_projet_ids": f"{sp.id}",
-            },
-            headers={"HX-Request": "true"},
+    with mock.patch(TASK_DELAY) as task_delay:
+        response = _start(
+            client_with_user_logged,
+            simulation,
+            SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
+            f"{sp.id}",
         )
 
     assert response.status_code == 200
-    assert "Traitement déjà en cours".encode() in response.content
+    assert ALREADY_RUNNING.encode() in response.content
     assert BulkActionsJob.objects.count() == 1
     task_delay.assert_not_called()
-    # The OOB swap removes the previous (still-open) confirm dialog from the
-    # DOM, so the response must trigger a click on the new modal's hidden
-    # button — otherwise the user just sees the modal vanish silently.
-    assert "bulk-status-confirm-modal-button" in response.headers.get(
-        "HX-Trigger-After-Settle", ""
-    )
 
 
 def test_db_constraint_rejects_two_active_jobs_for_same_simulation(
@@ -208,30 +205,22 @@ def test_start_view_handles_race_with_integrity_error(
     sp = _make_simu_projet(collegue, simulation)
 
     with (
+        mock.patch(TASK_DELAY) as task_delay,
         mock.patch(
-            "gsl.simulation.views.bulk_status_job_views.run_bulk_actions_job.delay"
-        ) as task_delay,
-        mock.patch(
-            "gsl.simulation.forms.BulkStatusJobForm.save",
+            "gsl.simulation.forms.BulkStatusConfirmForm.save",
             side_effect=IntegrityError("uq_bulkactionsjob_active_per_lock_key"),
         ),
     ):
-        response = client_with_user_logged.post(
-            reverse("simulation:bulk-status-job-start"),
-            data={
-                "simulation": simulation.pk,
-                "target_status": SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
-                "simulation_projet_ids": f"{sp.id}",
-            },
-            headers={"HX-Request": "true"},
+        response = _start(
+            client_with_user_logged,
+            simulation,
+            SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
+            f"{sp.id}",
         )
 
     assert response.status_code == 200
-    assert "Traitement déjà en cours".encode() in response.content
+    assert ALREADY_RUNNING.encode() in response.content
     task_delay.assert_not_called()
-    assert "bulk-status-confirm-modal-button" in response.headers.get(
-        "HX-Trigger-After-Settle", ""
-    )
 
 
 def test_start_view_allows_new_job_once_previous_is_done(
@@ -247,17 +236,12 @@ def test_start_view_allows_new_job_once_previous_is_done(
         processed=1,
     )
 
-    with mock.patch(
-        "gsl.simulation.views.bulk_status_job_views.run_bulk_actions_job.delay"
-    ) as task_delay:
-        response = client_with_user_logged.post(
-            reverse("simulation:bulk-status-job-start"),
-            data={
-                "simulation": simulation.pk,
-                "target_status": SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
-                "simulation_projet_ids": f"{sp.id}",
-            },
-            headers={"HX-Request": "true"},
+    with mock.patch(TASK_DELAY) as task_delay:
+        response = _start(
+            client_with_user_logged,
+            simulation,
+            SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
+            f"{sp.id}",
         )
 
     assert response.status_code == 200
@@ -277,13 +261,12 @@ def test_progress_view_returns_running_fragment_with_counts(
         processed=2,
     )
     response = client_with_user_logged.get(
-        reverse("simulation:bulk-status-job-progress", kwargs={"pk": job.pk}),
+        reverse("bulk-action-progress", args=[job.pk]),
         headers={"HX-Request": "true"},
     )
     assert response.status_code == 200
     assert b"2 / 5" in response.content
-    assert b"every 500ms" in response.content
-    assert b"Fermer" not in response.content
+    assert b"every 1s" in response.content
 
 
 def test_progress_view_returns_done_fragment_with_errors(
@@ -305,33 +288,15 @@ def test_progress_view_returns_done_fragment_with_errors(
         ],
     )
     response = client_with_user_logged.get(
-        reverse("simulation:bulk-status-job-progress", kwargs={"pk": job.pk}),
+        reverse("bulk-action-progress", args=[job.pk]),
         headers={"HX-Request": "true"},
     )
     assert response.status_code == 200
-    assert "ont bien été acceptés provisoirement".encode() in response.content
+    assert "2 projets traités avec succès".encode() in response.content
     assert b"Projet test" in response.content
     assert b"assiette est manquante" in response.content
     assert b"Fermer" in response.content
-    assert b"every 500ms" not in response.content
-
-
-def test_confirm_modal_is_not_closable_by_backdrop(
-    client_with_user_logged, collegue, simulation
-):
-    sp = _make_simu_projet(collegue, simulation)
-
-    response = client_with_user_logged.post(
-        reverse(
-            "simulation:simulation-projet-bulk-update-simulation-status",
-            kwargs={"status": SimulationProjet.STATUS_ACCEPTED},
-        ),
-        data={"simulation_projet_ids": f"{sp.id}"},
-        headers={"HX-Request": "true"},
-    )
-
-    assert response.status_code == 200
-    assert b'data-fr-concealing-backdrop="false"' in response.content
+    assert b"every 1s" not in response.content
 
 
 def test_progress_view_running_keeps_polling(
@@ -348,13 +313,12 @@ def test_progress_view_running_keeps_polling(
     )
 
     response = client_with_user_logged.get(
-        reverse("simulation:bulk-status-job-progress", kwargs={"pk": job.pk}),
+        reverse("bulk-action-progress", args=[job.pk]),
         headers={"HX-Request": "true"},
     )
 
     assert response.status_code == 200
-    assert b'hx-trigger="every 500ms"' in response.content
-    assert b"Fermer" not in response.content
+    assert b'hx-trigger="every 1s"' in response.content
     assert "HX-Trigger" not in response
 
 
@@ -372,7 +336,7 @@ def test_progress_view_done_tells_the_page(
     )
 
     response = client_with_user_logged.get(
-        reverse("simulation:bulk-status-job-progress", kwargs={"pk": job.pk}),
+        reverse("bulk-action-progress", args=[job.pk]),
         headers={"HX-Request": "true"},
     )
 
@@ -395,7 +359,7 @@ def test_progress_view_rejects_foreign_perimeter_job(
         simulation_projet_ids=[],
     )
     response = client_with_user_logged.get(
-        reverse("simulation:bulk-status-job-progress", kwargs={"pk": job.pk}),
+        reverse("bulk-action-progress", args=[job.pk]),
         headers={"HX-Request": "true"},
     )
     assert response.status_code == 404

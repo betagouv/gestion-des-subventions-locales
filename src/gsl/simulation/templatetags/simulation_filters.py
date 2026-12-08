@@ -4,7 +4,6 @@ from django.urls import reverse
 from gsl.projet.constants import ProjetStatus
 
 from ..models import SimulationProjet
-from ..views.simulation_projet_views import BULK_ACTIONS
 
 register = template.Library()
 
@@ -80,19 +79,6 @@ def status_to_label(status):
     return dict(SimulationProjet.STATUS_CHOICES)[status]
 
 
-@register.filter(name="status_to_past_participle_plural")
-def status_to_past_participle_plural(status):
-    return {
-        SimulationProjet.STATUS_ACCEPTED: "acceptés",
-        SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED: "acceptés provisoirement",
-        SimulationProjet.STATUS_PROVISIONALLY_REFUSED: "refusés provisoirement",
-        SimulationProjet.STATUS_PROCESSING: "remis en traitement",
-        ProjetStatus.REFUSED: "refusés",
-        SimulationProjet.STATUS_REFUSED: "refusés",
-        SimulationProjet.STATUS_DISMISSED: "classés sans suite",
-    }[status]
-
-
 @register.filter(name="status_to_fr_color")
 def status_to_fr_color(status):
     return {
@@ -110,12 +96,3 @@ def split_symbol_and_status(symbol_and_status):
     symbol = parts[0]
     status = parts[1] if len(parts) > 1 else ""
     return f"<span aria-hidden='true'>{symbol}</span> {status}"
-
-
-@register.filter
-def bulk_actions(simulation_projet):
-    return " ".join(
-        name
-        for name, view in BULK_ACTIONS.items()
-        if view.applies_to(simulation_projet)
-    )

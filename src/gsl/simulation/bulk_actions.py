@@ -2,11 +2,12 @@ from django.core.exceptions import ValidationError
 from django_fsm import TransitionNotAllowed
 
 from dn.sync.exceptions import DsServiceException
-from gsl.core.bulk_actions import JobHandler, register_job
+from gsl.core.bulk_actions import JobHandler, register, register_job
 from gsl.core.models import BulkActionsJob, BulkItemError
 
 from .forms import SimulationProjetStatusForm
 from .models import BULK_STATUS_ACTION, SimulationProjet
+from .views.bulk_status_views import BulkStatusWizard
 
 
 def simulation_projets_to_update(job: BulkActionsJob):
@@ -34,13 +35,7 @@ def update_status(job: BulkActionsJob, simulation_projet: SimulationProjet) -> N
         data={}, instance=simulation_projet, status=job.params["target_status"]
     )
     if not form.is_valid():
-        raise BulkItemError(
-            "; ".join(
-                str(msg)
-                for msgs in form.errors.values()
-                for msg in (msgs if isinstance(msgs, list) else [msgs])
-            )
-        )
+        raise BulkItemError(form.error_message)
 
     try:
         form.save(user=job.created_by)
@@ -55,6 +50,7 @@ def update_status(job: BulkActionsJob, simulation_projet: SimulationProjet) -> N
         raise BulkItemError("; ".join(exc.messages)) from exc
 
 
+register(BulkStatusWizard)
 register_job(
     JobHandler(objects=simulation_projets_to_update, process=update_status),
     BULK_STATUS_ACTION,

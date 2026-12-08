@@ -4,7 +4,7 @@
 {% include "includes/_status_summary.html" with hx_swap_oob="true" %}
 <span hx-swap-oob="innerHTML" id="total-amount-granted">{{ total_amount_granted | euro }}</span>
 <template>
-    {% include "includes/_simulation_detail_row.html" %}
+    {% include "includes/_simulation_detail_row.html" with hx_swap_oob=True %}
     {% if enveloppe %}
         {% enveloppe_summary_line enveloppe oob_swap=True %}
     {% endif %}

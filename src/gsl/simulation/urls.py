@@ -1,11 +1,6 @@
 from django.urls import path
 
-from .views.bulk_status_job_views import (
-    BulkStatusJobProgressView,
-    BulkStatusJobStartView,
-)
 from .views.simulation_projet_views import (
-    BulkSimulationProjetStatusUpdateView,
     CleanupAmountModalView,
     EditAssietteView,
     EditCommentView,
@@ -101,21 +96,6 @@ urlpatterns = [
         "<int:pk>/simuler/<str:status>/",
         SimulationProjetStatusUpdateView.as_view(),
         name="simulation-projet-update-simulation-status",
-    ),
-    path(
-        "bulk-simuler/start-job/",
-        BulkStatusJobStartView.as_view(),
-        name="bulk-status-job-start",
-    ),
-    path(
-        "bulk-simuler/job/<uuid:pk>/progress/",
-        BulkStatusJobProgressView.as_view(),
-        name="bulk-status-job-progress",
-    ),
-    path(
-        "bulk-simuler/<str:status>/",
-        BulkSimulationProjetStatusUpdateView.as_view(),
-        name="simulation-projet-bulk-update-simulation-status",
     ),
     path(
         "<int:pk>/programmer/<str:status>/",

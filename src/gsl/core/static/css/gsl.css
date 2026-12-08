@@ -707,16 +707,18 @@ ul.no-list-style li {
   mask-image: url("../img/refresh-line.svg") !important;
 }
 
-.gsl-bulk-status-spinner {
-    display: flex;
-    justify-content: center;
-    align-items: center;
+/* Bulk action modals open on click, their first step only arrives with the
+   htmx response. */
+.modal-wizard-loading {
+  display: none;
 }
 
-.gsl-bulk-status-spinner__icon::before,
-.gsl-bulk-status-spinner__icon::after {
-    width: 2.75rem !important;
-    height: 2.75rem !important;
+.modal-wizard-body.htmx-request .modal-wizard-loading {
+  display: block;
+}
+
+.modal-wizard-body.htmx-request > .modal-wizard-step {
+  display: none;
 }
 
 /* Table toolbar (row count + column visibility button) */

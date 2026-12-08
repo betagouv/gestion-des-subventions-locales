@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static dsfr_tags gsl_filters custom_pluralize programmation_tags bulk_action_tags %}
+{% load static dsfr_tags gsl_filters custom_pluralize bulk_action_tags %}
 
 {% block extra_css %}
     <link rel="stylesheet" href="{% static "css/messages.css" %}">
@@ -47,7 +47,7 @@
                             </button>
                             <div class="fr-menu fr-collapse" id="programmation-bulk-actions-menu">
                                 <ul class="fr-menu__list">
-                                    {% bulk_action_menu dotation %}
+                                    {% bulk_action_menu "programmation" dotation %}
                                 </ul>
                             </div>
                         </div>
@@ -115,7 +115,7 @@
                                                     <input id="checkbox-{{ enveloppe_projet.id }}"
                                                            type="checkbox"
                                                            value="{{ enveloppe_projet.id }}"
-                                                           data-actions="{{ enveloppe_projet|bulk_actions }}"
+                                                           data-actions="{{ enveloppe_projet|bulk_actions:"programmation" }}"
                                                            data-bulk-selection-target="rowCheckbox"
                                                            data-action="change->bulk-selection#refresh">
                                                     <label class="fr-label gsl-projet-table__checkbox-label"

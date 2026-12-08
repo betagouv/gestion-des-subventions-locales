@@ -6,6 +6,7 @@ from django.db import transaction
 from django.forms import ModelForm
 from dsfr.forms import DsfrBaseForm
 
+from gsl.core.forms import CommaSeparatedModelMultipleChoiceField
 from gsl.core.models import BulkActionsJob, Collegue
 from gsl.core.templatetags.gsl_filters import euro
 from gsl.historique.models import ProjetAction
@@ -220,7 +221,7 @@ class SimulationProjetStatusForm(DsfrBaseForm, forms.ModelForm):
     simulation-only pending statuses and the final programmation statuses
     (ACCEPTED/REFUSED/DISMISSED). Behaviour is selected from the injected
     `status` kwarg; shared by SimulationProjetStatusUpdateView,
-    BulkSimulationProjetStatusUpdateView and ProgrammationStatusUpdateView.
+    the bulk status job and ProgrammationStatusUpdateView.
     """
 
     def __init__(self, *args, status=None, **kwargs):
@@ -252,6 +253,12 @@ class SimulationProjetStatusForm(DsfrBaseForm, forms.ModelForm):
             if errors:
                 raise ValidationError(errors)
         return cleaned_data
+
+    @property
+    def error_message(self) -> str:
+        return "; ".join(
+            message for messages in self.errors.values() for message in messages
+        )
 
     @transaction.atomic
     def save(self, user: Collegue, commit=True):
@@ -432,69 +439,110 @@ class SimulationColumnsVisibilityForm(forms.ModelForm):
         }
 
 
-class BulkStatusJobForm(forms.Form):
-    simulation = forms.ModelChoiceField(queryset=Simulation.objects.none())
-    target_status = forms.ChoiceField(
-        label="Statut cible",
-        choices=SimulationProjet.STATUS_CHOICES,
-    )
-    simulation_projet_ids = forms.CharField()
+ALREADY_RUNNING = "Un traitement est déjà en cours sur cette simulation."
 
+
+def bulk_status_lock_key(simulation: Simulation) -> str:
+    return f"simulation:{simulation.pk}"
+
+
+class BulkStatusLaunchForm(DsfrBaseForm, forms.Form):
+    """
+    Validates the menu POST: keeps the checked rows of the simulation that can
+    still take the target status.
+    """
+
+    action = BULK_STATUS_ACTION
+    simulation = forms.ModelChoiceField(
+        queryset=Simulation.objects.none(), widget=forms.HiddenInput
+    )
+    target_status = forms.ChoiceField(
+        choices=SimulationProjet.STATUS_CHOICES, widget=forms.HiddenInput
+    )
+    ids = CommaSeparatedModelMultipleChoiceField(
+        queryset=SimulationProjet.objects.none(),
+        required=False,
+    )
+
+    def __init__(self, *args, user, dotation, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.fields["simulation"].queryset = Simulation.objects.visible_for_user(
+            user
+        ).filter(enveloppe__dotation=dotation)
+        self.fields["ids"].queryset = (
+            SimulationProjet.objects.active()
+            .in_user_perimeter(user)
+            .select_related(
+                "enveloppe_projet",
+                "enveloppe_projet__projet",
+                "enveloppe_projet__projet__dossier_ds",
+                "simulation",
+                "simulation__enveloppe",
+            )
+        )
+
+    @staticmethod
+    def applies_to(simulation_projet) -> bool:
+        return not simulation_projet.enveloppe_projet.is_notified
+
+    def clean(self):
+        cleaned_data = super().clean()
+        simulation = cleaned_data.get("simulation")
+        target_status = cleaned_data.get("target_status")
+        if simulation is None or target_status is None:
+            return cleaned_data
+        if not self.user.ds_id:
+            raise ValidationError(
+                "Votre compte n'est pas relié à un profil Démarches Numériques. "
+                "Veuillez demander à l'administrateur·ice de vous ajouter au "
+                "groupe d'utilisateur·ices de ces projets pour pouvoir modifier.",
+                code="missing_ds_profile",
+            )
+        if (
+            BulkActionsJob.objects.unfinished()
+            .filter(action=self.action, lock_key=bulk_status_lock_key(simulation))
+            .exists()
+        ):
+            raise ValidationError(ALREADY_RUNNING, code="already_running")
+
+        selected = [
+            simulation_projet
+            for simulation_projet in cleaned_data.get("ids", [])
+            if simulation_projet.simulation_id == simulation.pk
+        ]
+        modifiable = []
+        blockers = []
+        for simulation_projet in selected:
+            if not self.applies_to(simulation_projet):
+                continue
+            status_form = SimulationProjetStatusForm(
+                data={}, instance=simulation_projet, status=target_status
+            )
+            if status_form.is_valid():
+                modifiable.append(simulation_projet)
+            else:
+                blockers.append((str(simulation_projet), status_form.error_message))
+        if not modifiable:
+            raise ValidationError("Aucun projet modifiable.", code="no_projects")
+        cleaned_data["ids"] = modifiable
+        cleaned_data["skipped_count"] = len(selected) - len(modifiable) - len(blockers)
+        cleaned_data["blockers"] = blockers
+        return cleaned_data
+
+
+class BulkStatusConfirmForm(DsfrBaseForm, forms.Form):
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.user = user
-        self.fields["simulation"].queryset = Simulation.objects.visible_for_user(user)
 
-    def clean_simulation_projet_ids(self):
-        raw = self.cleaned_data["simulation_projet_ids"]
-        try:
-            ids = [int(i) for i in raw.split(",") if i.strip()]
-        except ValueError as exc:
-            raise ValidationError("Identifiants de projets invalides") from exc
-        if not ids:
-            raise ValidationError("Aucun projet sélectionné")
-        return ids
-
-    def clean(self):
-        cleaned = super().clean()
-        simulation = cleaned.get("simulation")
-        ids = cleaned.get("simulation_projet_ids")
-        if simulation and ids:
-            visible_ids = set(
-                SimulationProjet.objects.active()
-                .in_user_perimeter(self.user)
-                .filter(simulation=simulation, id__in=ids)
-                .values_list("id", flat=True)
-            )
-            if visible_ids != set(ids):
-                raise ValidationError(
-                    "Un ou plusieurs des projets sélectionnés n'est pas accessible "
-                    "(identifiant inconnu ou hors périmètre)."
-                )
-        if (
-            simulation
-            and BulkActionsJob.objects.unfinished()
-            .filter(action=BULK_STATUS_ACTION, lock_key=self._lock_key(simulation))
-            .exists()
-        ):
-            raise ValidationError(
-                "Un traitement est déjà en cours sur cette simulation.",
-                code="already_running",
-            )
-        return cleaned
-
-    def save(self) -> BulkActionsJob:
-        simulation = self.cleaned_data["simulation"]
+    def save(self, simulation, target_status, simulation_projets) -> BulkActionsJob:
         return BulkActionsJob.objects.create(
             action=BULK_STATUS_ACTION,
             created_by=self.user,
-            object_ids=self.cleaned_data["simulation_projet_ids"],
-            params={
-                "simulation_id": simulation.pk,
-                "target_status": self.cleaned_data["target_status"],
-            },
-            lock_key=self._lock_key(simulation),
+            object_ids=sorted(
+                simulation_projet.pk for simulation_projet in simulation_projets
+            ),
+            params={"simulation_id": simulation.pk, "target_status": target_status},
+            lock_key=bulk_status_lock_key(simulation),
         )
-
-    def _lock_key(self, simulation) -> str:
-        return f"simulation:{simulation.pk}"

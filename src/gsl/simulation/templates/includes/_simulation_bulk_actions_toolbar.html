@@ -8,6 +8,7 @@
       - simulation
       - columns
       - bulk_status_choices (iterable of status keys)
+      - bulk_status_action, bulk_status_prefix (from BulkStatusWizard)
 {% endcomment %}
 
 <div class="gsl-table-toolbar fr-mt-11v fr-mb-6v">
@@ -34,15 +35,28 @@
                         <ul class="fr-menu__list">
                             {% for status_key in bulk_status_choices %}
                                 <li>
-                                    <form method="post"
-                                          hx-post="{% url 'simulation:simulation-projet-bulk-update-simulation-status' status=status_key %}"
-                                          hx-swap="none"
+                                    <form hx-post="{% url "bulk-action" simulation.enveloppe.dotation bulk_status_action %}"
+                                          hx-target="#bulk-action-modal-step"
+                                          hx-swap="outerHTML"
+                                          hx-indicator=".modal-wizard-body"
                                           data-bulk-selection-target="action"
-                                          data-action-name="change_status"
-                                          data-action="bulk-status-updated->bulk-selection#clearSelection">
+                                          data-action-name="{{ bulk_status_action }}">
                                         {% csrf_token %}
-                                        <input type="hidden" name="simulation_projet_ids" value="" data-bulk-ids>
-                                        <button type="submit" class="fr-nav__link" disabled>
+                                        <input type="hidden"
+                                               name="{{ bulk_status_prefix }}-current_step"
+                                               value="launch">
+                                        <input type="hidden" name="launch-simulation" value="{{ simulation.pk }}">
+                                        <input type="hidden" name="launch-target_status" value="{{ status_key }}">
+                                        <input type="hidden" name="launch-ids" value="" data-bulk-ids>
+                                        {% comment %}
+                                        Without data-fr-opened, DSFR reads an aria-controls button as a
+                                        closer and the click conceals instead of opening.
+                                        {% endcomment %}
+                                        <button type="submit"
+                                                class="fr-nav__link"
+                                                aria-controls="bulk-action-modal"
+                                                data-fr-opened="false"
+                                                disabled>
                                             {{ status_key|status_to_label|split_symbol_and_status|safe }}
                                         </button>
                                     </form>
