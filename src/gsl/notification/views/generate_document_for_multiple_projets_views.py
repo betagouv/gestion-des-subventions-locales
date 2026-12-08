@@ -1,21 +1,22 @@
 from dataclasses import replace
 from functools import cached_property
-from operator import attrgetter
 
-from django.shortcuts import render
-from django.utils.decorators import method_decorator
-from django.views.generic import DetailView
-from django_htmx.http import trigger_client_event
 from formtools.wizard.views import SessionWizardView
 
-from gsl.celery import TASK_PRIORITY_NORMAL
-from gsl.core.bulk_actions import LAUNCH_TEMPLATE, HtmxModalWizardMixin, Step
-from gsl.core.decorators import htmx_only
+from gsl.core.bulk_actions import (
+    LAUNCH_TEMPLATE,
+    HtmxModalWizardMixin,
+    Step,
+    render_progress,
+)
+from gsl.core.models import BulkActionsJob
+from gsl.core.tasks import run_bulk_actions_job
+from gsl.notification.exports import (
+    ExportFormat,
+    export_download_url,
+    selected_types,
+)
 from gsl.notification.forms.bulk_generation import (
-    EXPORT_FORMAT_ONE_PDF_ALL,
-    EXPORT_FORMAT_ONE_PDF_ALL_GROUPED,
-    EXPORT_FORMAT_ONE_PDF_PER_PROJECT,
-    SELECTED_TYPES_BY_CHOICE,
     GenerateAcceptedDocumentsLaunchForm,
     GenerateDocumentsCreateForm,
     GenerateDocumentsFormatForm,
@@ -23,12 +24,9 @@ from gsl.notification.forms.bulk_generation import (
     GenerateDocumentsTypeSelectionForm,
     GenerateRefusLettersLaunchForm,
 )
-from gsl.notification.models import ExportJob, GeneratedDocument
-from gsl.notification.tasks import generate_export_task
-from gsl.projet.models import EnveloppeProjet
+from gsl.notification.models import GeneratedDocument
 
 TEMPLATES = "gsl_notification/modal/bulk_generation/"
-PROGRESS_TEMPLATE = TEMPLATES + "export_progress.html"
 # The launch step is the trigger button submission, from the projet list page:
 # its form resolves the projets the run applies to, hence one per wizard. It is
 # only ever rendered when that resolution fails.
@@ -75,17 +73,16 @@ CREATE = Step(
 class BaseGenerateDocumentsWizard(HtmxModalWizardMixin, SessionWizardView):
     """
     Generates documents for several projets of a single dotation at once: pick
-    the modeles, pick an export format, then hand an ExportJob over to celery
-    and poll it until the archive can be downloaded.
+    the modeles, pick an export format, then hand a BulkActionsJob over to
+    celery, which renders the PDFs and assembles the file to download.
 
     Subclasses declare their flow through STEPS, plus:
-    - MODAL_TITLE, modal_id: modal identifiers,
-    - STATUS_URL_NAME: their polling endpoint, used by the shared templates,
+    - MODAL_TITLE: the modal title,
     - document_type: the kind of documents the run generates.
     """
 
     PAGE = "programmation"
-    STATUS_URL_NAME: str = ""
+    DONE_TEMPLATE = TEMPLATES + "success.html"
 
     def get_storage_namespace(self):
         # One run per dotation, so DETR and DSIL don't collide.
@@ -98,10 +95,7 @@ class BaseGenerateDocumentsWizard(HtmxModalWizardMixin, SessionWizardView):
 
     @property
     def selected_types(self) -> list[GeneratedDocument.Type]:
-        """The document types the run generates, one document each per projet."""
-        return sorted(
-            SELECTED_TYPES_BY_CHOICE[self.document_type], key=attrgetter("rank")
-        )
+        return selected_types(self.document_type)
 
     @cached_property
     def enveloppe_projets(self):
@@ -137,39 +131,30 @@ class BaseGenerateDocumentsWizard(HtmxModalWizardMixin, SessionWizardView):
             overwrite_strategy=merged_data.get("overwrite_strategy"),
         )
 
-        with_qr_code = merged_data.get("with_qr_code")
-        job = ExportJob.objects.create(
+        job = BulkActionsJob.objects.create(
+            action=self.action,
             created_by=self.request.user,
-            enveloppe_projet_ids=[ep.pk for ep in enveloppe_projets],
-            attr_names=self.selected_types,
-            export_format=merged_data.get("export_format"),
-            document_type=self.document_type,
-            with_qr_code=with_qr_code,
-            total_steps=3 if with_qr_code else 2,
+            object_ids=[enveloppe_projet.pk for enveloppe_projet in enveloppe_projets],
+            params={
+                "export_format": merged_data.get("export_format"),
+                "document_type": self.document_type,
+                "with_qr_code": merged_data.get("with_qr_code"),
+            },
         )
-        generate_export_task.apply_async(
-            args=[str(job.pk)],
-            priority=TASK_PRIORITY_NORMAL,
-        )
-
-        return render(
-            self.request,
-            PROGRESS_TEMPLATE,
-            self.get_job_context(job, self.kwargs["dotation"]),
-        )
+        run_bulk_actions_job.delay(str(job.pk))
+        return render_progress(self.request, job)
 
     @classmethod
-    def get_job_context(cls, job, dotation) -> dict:
-        """Context of the templates rendered once the export job is queued —
-        by done() first, then by this wizard's status view on every poll."""
+    def get_job_context(cls, job) -> dict:
+        # The file to download only exists once the job succeeded.
+        if job.is_unfinished or job.has_errors:
+            return {}
         return {
-            "job_id": str(job.pk),
-            "job": job,
-            "dotation": dotation,
-            "modal_id": cls.modal_id,
-            "modal_title": cls.MODAL_TITLE,
-            "total_steps": cls.total_steps,
-            "status_url_name": cls.STATUS_URL_NAME,
+            "download_url": export_download_url(job),
+            "doc_count": len(job.object_ids)
+            * len(selected_types(job.params["document_type"])),
+            "export_format": job.params["export_format"],
+            "ExportFormat": ExportFormat,
         }
 
 
@@ -187,7 +172,6 @@ class GenerateAcceptedDocumentsWizard(BaseGenerateDocumentsWizard):
     MODAL_TITLE = "Générer les documents"
     MENU_LABEL = "Générer {count} arrêtés et lettres d'acceptation"
     MENU_ICON = "fr-icon-mail-add-line"
-    STATUS_URL_NAME = "gsl_notification:generate-documents-status"
 
     @cached_property
     def document_type(self):
@@ -211,72 +195,5 @@ class GenerateLettreRefusWizard(BaseGenerateDocumentsWizard):
     MODAL_TITLE = "Générer les lettres de refus ou de classement sans suite"
     MENU_LABEL = "Générer {count} lettres de refus ou de classement sans suite"
     MENU_ICON = "fr-icon-mail-add-line"
-    STATUS_URL_NAME = "gsl_notification:generate-refus-documents-status"
 
     document_type = GeneratedDocument.Type.LETTRE_REFUS
-
-
-@method_decorator(htmx_only, name="dispatch")
-class BaseGenerateDocumentsStatusView(DetailView):
-    """
-    Polled every 2 s while an export job started by a BaseGenerateDocumentsWizard
-    is running.
-
-    Subclasses set WIZARD_CLASS, the paired wizard supplying the modal
-    identifiers.
-    """
-
-    model = ExportJob
-    pk_url_kwarg = "job_id"
-
-    WIZARD_CLASS: type = None
-
-    def get_queryset(self):
-        return ExportJob.objects.filter(created_by=self.request.user)
-
-    def get(self, request, dotation, **_):
-        job = self.get_object()
-        context = self.WIZARD_CLASS.get_job_context(job, dotation)
-
-        if job.is_running:
-            return render(request, PROGRESS_TEMPLATE, context)
-
-        if job.status != ExportJob.STATUS_DONE:
-            return render(request, TEMPLATES + "export_error.html", context)
-
-        export_format = job.export_format
-        context.update(
-            {
-                "download_url": job.download_url,
-                "doc_count": len(job.enveloppe_projet_ids) * len(job.attr_names),
-                "is_export_one_pdf_all": export_format == EXPORT_FORMAT_ONE_PDF_ALL,
-                "is_export_one_pdf_all_grouped": export_format
-                == EXPORT_FORMAT_ONE_PDF_ALL_GROUPED,
-                "is_export_one_pdf_per_project": export_format
-                == EXPORT_FORMAT_ONE_PDF_PER_PROJECT,
-                "refreshed_enveloppe_projets": self.get_refreshed_enveloppe_projets(
-                    job.enveloppe_projet_ids
-                ),
-            }
-        )
-        response = render(request, TEMPLATES + "success.html", context)
-        return trigger_client_event(response, "documents-generated")
-
-    def get_refreshed_enveloppe_projets(self, enveloppe_projet_ids):
-        """The generated documents are rendered back into the projet list rows,
-        in the order the job stored them."""
-        by_pk = {ep.pk: ep for ep in self.get_enveloppe_projets(enveloppe_projet_ids)}
-        return [by_pk[pk] for pk in enveloppe_projet_ids if pk in by_pk]
-
-    def get_enveloppe_projets(self, enveloppe_projet_ids):
-        return EnveloppeProjet.objects.filter(
-            pk__in=enveloppe_projet_ids
-        ).prefetch_related("generated_documents", "uploaded_documents")
-
-
-class GenerateAcceptedDocumentsStatusView(BaseGenerateDocumentsStatusView):
-    WIZARD_CLASS = GenerateAcceptedDocumentsWizard
-
-
-class GenerateLettreRefusStatusView(BaseGenerateDocumentsStatusView):
-    WIZARD_CLASS = GenerateLettreRefusWizard

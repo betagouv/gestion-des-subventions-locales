@@ -1,5 +1,4 @@
 from functools import cached_property
-from operator import attrgetter
 
 from django import forms
 from django.db import transaction
@@ -8,29 +7,15 @@ from dsfr.forms import DsfrBaseForm
 
 from gsl.core.forms import CommaSeparatedModelMultipleChoiceField
 from gsl.historique.models import ProjetAction
-from gsl.notification.models import ExportJob, GeneratedDocument, ModeleDocument
+from gsl.notification.exports import (
+    ARRETE_ET_LETTRE,
+    ExportFormat,
+    selected_types,
+)
+from gsl.notification.models import GeneratedDocument, ModeleDocument
 from gsl.notification.utils import get_modele_perimetres, replace_mentions_in_html
 from gsl.programmation.constants import BulkAction
 from gsl.projet.models import EnveloppeProjet
-
-ARRETE_ET_LETTRE = ExportJob.DOCUMENT_TYPE_ARRETE_ET_LETTRE
-
-EXPORT_FORMAT_ONE_PDF_PER_DOC = ExportJob.EXPORT_FORMAT_ONE_PDF_PER_DOC
-EXPORT_FORMAT_ONE_PDF_ALL = ExportJob.EXPORT_FORMAT_ONE_PDF_ALL
-EXPORT_FORMAT_ONE_PDF_PER_PROJECT = ExportJob.EXPORT_FORMAT_ONE_PDF_PER_PROJECT
-EXPORT_FORMAT_ONE_PDF_ALL_GROUPED = ExportJob.EXPORT_FORMAT_ONE_PDF_ALL_GROUPED
-
-
-SELECTED_TYPES_BY_CHOICE: dict[str, frozenset[GeneratedDocument.Type]] = {
-    GeneratedDocument.Type.ARRETE: frozenset({GeneratedDocument.Type.ARRETE}),
-    GeneratedDocument.Type.LETTRE: frozenset({GeneratedDocument.Type.LETTRE}),
-    ARRETE_ET_LETTRE: frozenset(
-        {GeneratedDocument.Type.ARRETE, GeneratedDocument.Type.LETTRE}
-    ),
-    GeneratedDocument.Type.LETTRE_REFUS: frozenset(
-        {GeneratedDocument.Type.LETTRE_REFUS}
-    ),
-}
 
 
 class BaseGenerateDocumentsForm(DsfrBaseForm, forms.Form):
@@ -54,9 +39,7 @@ class DocumentTypeFormMixin:
 
     @cached_property
     def selected_types(self) -> list[GeneratedDocument.Type]:
-        return sorted(
-            SELECTED_TYPES_BY_CHOICE[self.document_type], key=attrgetter("rank")
-        )
+        return selected_types(self.document_type)
 
 
 class BaseGenerateDocumentsLaunchForm(BaseGenerateDocumentsForm):
@@ -268,19 +251,12 @@ class ModeleSelectionEntry:
 
 
 class GenerateDocumentsFormatForm(DocumentTypeFormMixin, BaseGenerateDocumentsForm):
-    EXPORT_FORMAT_CHOICES_SINGLE = [
-        (EXPORT_FORMAT_ONE_PDF_ALL, "Un seul PDF pour l'ensemble"),
-        (EXPORT_FORMAT_ONE_PDF_PER_DOC, "Un PDF par document"),
-    ]
-
-    EXPORT_FORMAT_CHOICES_BOTH = [
-        (
-            EXPORT_FORMAT_ONE_PDF_ALL_GROUPED,
-            "Un seul PDF pour l'ensemble groupé par projet",
-        ),
-        (EXPORT_FORMAT_ONE_PDF_PER_PROJECT, "Un PDF par projet (lettre + arrêté)"),
-        (EXPORT_FORMAT_ONE_PDF_PER_DOC, "Un PDF par document"),
-    ]
+    FORMATS_SINGLE = (ExportFormat.MERGED, ExportFormat.PER_DOCUMENT)
+    FORMATS_BOTH = (
+        ExportFormat.MERGED_BY_PROJET,
+        ExportFormat.PER_PROJET,
+        ExportFormat.PER_DOCUMENT,
+    )
 
     export_format = forms.ChoiceField(
         choices=[],
@@ -305,11 +281,12 @@ class GenerateDocumentsFormatForm(DocumentTypeFormMixin, BaseGenerateDocumentsFo
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["export_format"].choices = (
-            self.EXPORT_FORMAT_CHOICES_BOTH
-            if len(self.selected_types) > 1
-            else self.EXPORT_FORMAT_CHOICES_SINGLE
+        formats = (
+            self.FORMATS_BOTH if len(self.selected_types) > 1 else self.FORMATS_SINGLE
         )
+        self.fields["export_format"].choices = [
+            (export_format, export_format.label) for export_format in formats
+        ]
 
 
 class GenerateDocumentsCreateForm(BaseGenerateDocumentsForm):

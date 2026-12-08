@@ -2,11 +2,11 @@ from django.core.exceptions import ValidationError
 from django_fsm import TransitionNotAllowed
 
 from dn.sync.exceptions import DsServiceException
-from gsl.core.bulk_actions import JobHandler, register, register_job
+from gsl.core.bulk_actions import JobHandler, register
 from gsl.core.models import BulkActionsJob, BulkItemError
 
 from .forms import SimulationProjetStatusForm
-from .models import BULK_STATUS_ACTION, SimulationProjet
+from .models import SimulationProjet
 from .views.bulk_status_views import BulkStatusWizard
 
 
@@ -50,8 +50,7 @@ def update_status(job: BulkActionsJob, simulation_projet: SimulationProjet) -> N
         raise BulkItemError("; ".join(exc.messages)) from exc
 
 
-register(BulkStatusWizard)
-register_job(
+register(
+    BulkStatusWizard,
     JobHandler(objects=simulation_projets_to_update, process=update_status),
-    BULK_STATUS_ACTION,
 )

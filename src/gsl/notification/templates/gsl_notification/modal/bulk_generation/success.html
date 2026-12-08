@@ -1,39 +1,35 @@
 {% extends "gsl_core/modal_wizard/step_base.html" %}
-{% load dsfr_tags %}
-{% block oob_swaps %}
-    {% for enveloppe_projet in refreshed_enveloppe_projets %}
-        <td id="pp-documents-cell-{{ enveloppe_projet.id }}"
-            hx-swap-oob="outerHTML">
-            {% include "gsl_programmation/table_cells/documents.html" %}
-        </td>
-    {% endfor %}
-{% endblock oob_swaps %}
-{% block stepper %}
-    {% dsfr_stepper current_step_id=total_steps total_steps=total_steps current_step_title="Téléchargement" %}
-{% endblock stepper %}
 {% block content %}
-    <div class="fr-alert fr-alert--success fr-mt-3w" role="status">
-        <p>
-            {{ doc_count }} document{{ doc_count|pluralize }} généré{{ doc_count|pluralize:"s" }}
-            {% if is_export_one_pdf_all %}
-                dans un seul fichier PDF
-            {% elif is_export_one_pdf_all_grouped %}
-                dans un seul fichier PDF groupé par projet
-            {% elif is_export_one_pdf_per_project %}
-                regroupés par projet dans un fichier ZIP
-            {% elif doc_count != 1 %}
-                dans un fichier ZIP
-            {% endif %}
-        </p>
-    </div>
+    {% if job.has_errors %}
+        <div class="fr-alert fr-alert--error fr-mt-3w" role="alert">
+            <p>Une erreur est survenue lors de la génération des documents. Veuillez réessayer.</p>
+        </div>
+    {% else %}
+        <div class="fr-alert fr-alert--success fr-mt-3w" role="status">
+            <p>
+                {{ doc_count }} document{{ doc_count|pluralize }} généré{{ doc_count|pluralize:"s" }}
+                {% if export_format == ExportFormat.MERGED %}
+                    dans un seul fichier PDF
+                {% elif export_format == ExportFormat.MERGED_BY_PROJET %}
+                    dans un seul fichier PDF groupé par projet
+                {% elif export_format == ExportFormat.PER_PROJET %}
+                    regroupés par projet dans un fichier ZIP
+                {% elif doc_count != 1 %}
+                    dans un fichier ZIP
+                {% endif %}
+            </p>
+        </div>
+    {% endif %}
 {% endblock content %}
 {% block footer_buttons %}
-    <li>
-        <a class="fr-btn fr-icon-download-line fr-icon--sm"
-           href="{{ download_url }}">
-            Télécharger
-        </a>
-    </li>
+    {% if not job.has_errors %}
+        <li>
+            <a class="fr-btn fr-icon-download-line fr-icon--sm"
+               href="{{ download_url }}">
+                Télécharger
+            </a>
+        </li>
+    {% endif %}
     <li>
         <button class="fr-btn fr-btn--tertiary"
                 aria-controls="{{ modal_id }}"

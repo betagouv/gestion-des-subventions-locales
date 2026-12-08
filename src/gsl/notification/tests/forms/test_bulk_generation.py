@@ -4,8 +4,8 @@ from django.test.utils import CaptureQueriesContext
 
 from dn.sync.models import Dotation
 from gsl.core.tests.factories import CollegueFactory
+from gsl.notification.exports import ExportFormat
 from gsl.notification.forms.bulk_generation import (
-    EXPORT_FORMAT_ONE_PDF_ALL,
     GenerateDocumentsCreateForm,
     GenerateDocumentsFormatForm,
     GenerateDocumentsModeleSelectionForm,
@@ -39,7 +39,7 @@ def test_generate_documents_step3_form_valid_without_qr_field_submitted():
     """An unchecked checkbox sends nothing: the form stays valid (opt-out)."""
     user = CollegueFactory()
     form = GenerateDocumentsFormatForm(
-        data={"export_format": EXPORT_FORMAT_ONE_PDF_ALL},
+        data={"export_format": ExportFormat.MERGED},
         user=user,
         dotation=Dotation.DETR,
         document_type=GeneratedDocument.Type.ARRETE,
