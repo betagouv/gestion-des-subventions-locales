@@ -796,6 +796,38 @@ def test_change_document_view_valid_with_existing_document(
         )
 
 
+@pytest.mark.parametrize("with_qr_code", (True, False))
+def test_change_document_view_keeps_with_qr_code(
+    enveloppe_projet, correct_perimetre_client_with_user_logged, with_qr_code
+):
+    document = ArreteFactory(
+        enveloppe_projet=enveloppe_projet,
+        modele__dotation=enveloppe_projet.dotation,
+        with_qr_code=with_qr_code,
+    )
+    url = reverse(
+        "notification:modifier-document",
+        kwargs={
+            "projet_id": enveloppe_projet.projet_id,
+            "dotation": enveloppe_projet.dotation,
+            "document_type": ARRETE,
+        },
+    )
+    data = {
+        "created_by": correct_perimetre_client_with_user_logged.user.id,
+        "enveloppe_projet": enveloppe_projet.id,
+        "content": "<p>Le contenu</p>",
+        "modele": document.modele.id,
+    }
+
+    response = correct_perimetre_client_with_user_logged.post(url, data)
+
+    assert response.status_code == 302
+    document.refresh_from_db()
+    assert document.content == "<p>Le contenu</p>"
+    assert document.with_qr_code is with_qr_code
+
+
 @pytest.mark.parametrize(
     "document_type, factory",
     (
