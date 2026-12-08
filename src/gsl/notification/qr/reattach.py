@@ -53,6 +53,8 @@ class DeclaredDocument:
     """
 
     ds_number: int
+    # None on a legacy QR code, generated before the year was encoded.
+    annee: int | None
     dotation: str
     target_type: UploadedDocument.Type
 
@@ -157,6 +159,7 @@ def extract_documents(
                 target_type = _TARGET_TYPE_BY_DOCUMENT_TYPE[hit.payload.document_type]
                 declared = DeclaredDocument(
                     ds_number=hit.payload.ds_number,
+                    annee=hit.payload.annee,
                     dotation=hit.payload.dotation,
                     target_type=target_type,
                 )
@@ -224,9 +227,7 @@ def _match_document(
     declared, pages, enveloppe_projets
 ) -> DocumentMatched | MatchFailed:
     try:
-        enveloppe_projet = enveloppe_projets.for_dotation(declared.dotation).get(
-            projet__dossier_ds__ds_number=declared.ds_number,
-        )
+        enveloppe_projet = _candidates(declared, enveloppe_projets).get()
     except EnveloppeProjet.DoesNotExist:
         return MatchFailed(
             declared=declared, error="Aucun projet programmé correspondant."
@@ -244,6 +245,23 @@ def _match_document(
             enveloppe_projet_id=enveloppe_projet.pk,
             pages=tuple(pages),
         )
+    )
+
+
+def _candidates(declared, enveloppe_projets):
+    """The EnveloppeProjets a declared document may belong to.
+
+    A QR code carrying the year points at a single campagne. A legacy one does
+    not: fall back on the EnveloppeProjet of the projet and dotation whose
+    status fits the document type — more than one is an error.
+    """
+    candidates = enveloppe_projets.for_dotation(declared.dotation).filter(
+        projet__dossier_ds__ds_number=declared.ds_number
+    )
+    if declared.annee is not None:
+        return candidates.for_campagne(declared.annee)
+    return candidates.filter(
+        status__in=declared.target_type.required_enveloppe_projet_statuses
     )
 
 

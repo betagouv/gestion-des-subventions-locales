@@ -8,11 +8,13 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from pikepdf import Page, Pdf
 
+from dn.sync.models import Dotation
 from gsl.core.tests.factories import CollegueFactory
 from gsl.notification.models import UploadedDocument
 from gsl.notification.qr.codec import (
     RENDER_SCALE,
     QrPayload,
+    build_payload,
     decode_per_page,
     parse_payload,
 )
@@ -20,6 +22,7 @@ from gsl.notification.qr.reattach import (
     DecodeStarted,
     DocumentAttached,
     DocumentMatched,
+    MatchFailed,
     PageDecoded,
     extract_documents,
     reattach_signed_docs,
@@ -33,6 +36,7 @@ from gsl.notification.tests.factories import (
     ModeleLettreRefusFactory,
 )
 from gsl.notification.utils import generate_pdf_for_generated_document
+from gsl.programmation.tests.factories import DetrEnveloppeFactory
 from gsl.projet.constants import ProjetStatus
 from gsl.projet.models import EnveloppeProjet
 from gsl.projet.tests.factories import EnveloppeProjetFactory
@@ -573,4 +577,84 @@ def test_extracting_writes_nothing_and_can_be_replayed():
     )
     assert [event.stored for event in attached] == [
         _lettres_et_arretes_signes().get(enveloppe_projet=enveloppe_projet)
+    ]
+
+
+# --- Several campagnes of one projet ------------------------------------------
+
+
+@pytest.mark.django_db
+def test_annee_in_qr_picks_the_matching_campagne():
+    enveloppe_projet, _, pdf_bytes = _build_pdf_for_enveloppe_projet(
+        ds_number=6666661, dotation=Dotation.DETR
+    )
+    _other_campagne(enveloppe_projet, status=ProjetStatus.ACCEPTED)
+
+    events = list(
+        extract_documents([ContentFile(pdf_bytes)], EnveloppeProjet.objects.all())
+    )
+
+    assert _matched_ids(events) == [enveloppe_projet.id]
+
+
+@pytest.mark.django_db
+def test_legacy_qr_attaches_the_only_enveloppe_projet_with_a_fitting_status():
+    with patch("gsl.notification.utils.build_payload", _legacy_build_payload):
+        enveloppe_projet, _, pdf_bytes = _build_pdf_for_enveloppe_projet(
+            ds_number=6666662, dotation=Dotation.DETR
+        )
+    _other_campagne(enveloppe_projet, status=ProjetStatus.REFUSED)
+
+    events = list(
+        extract_documents([ContentFile(pdf_bytes)], EnveloppeProjet.objects.all())
+    )
+
+    assert _matched_ids(events) == [enveloppe_projet.id]
+
+
+@pytest.mark.django_db
+def test_legacy_qr_fails_when_several_enveloppe_projets_fit():
+    with patch("gsl.notification.utils.build_payload", _legacy_build_payload):
+        enveloppe_projet, _, pdf_bytes = _build_pdf_for_enveloppe_projet(
+            ds_number=6666663, dotation=Dotation.DETR
+        )
+    _other_campagne(enveloppe_projet, status=ProjetStatus.ACCEPTED)
+
+    events = list(
+        extract_documents([ContentFile(pdf_bytes)], EnveloppeProjet.objects.all())
+    )
+
+    assert _matched_ids(events) == []
+    failures = [event for event in events if isinstance(event, MatchFailed)]
+    assert len(failures) == 1
+    assert failures[0].declared.annee is None
+    assert "Plusieurs projets programmés" in failures[0].error
+
+
+def _other_campagne(enveloppe_projet, status):
+    """Program the same projet and dotation on the previous year's enveloppe."""
+    enveloppe = DetrEnveloppeFactory(
+        perimetre=enveloppe_projet.enveloppe.perimetre,
+        annee=enveloppe_projet.enveloppe.annee - 1,
+    )
+    return EnveloppeProjetFactory(
+        projet=enveloppe_projet.projet,
+        enveloppe=enveloppe,
+        dotation=Dotation.DETR,
+        status=status,
+    )
+
+
+def _legacy_build_payload(ds_number, annee, dotation, document_type, page):
+    """The GSL1 payload documents carried before the year was encoded."""
+    return build_payload(ds_number, annee, dotation, document_type, page).replace(
+        f"GSL2:{ds_number}:{annee}:", f"GSL1:{ds_number}:"
+    )
+
+
+def _matched_ids(events):
+    return [
+        event.document.enveloppe_projet_id
+        for event in events
+        if isinstance(event, DocumentMatched)
     ]

@@ -619,10 +619,11 @@ def count_pdf_pages(pdf_bytes: bytes) -> int:
 def _build_qr_css_rules(document: GeneratedDocument, page_count: int) -> str:
     """Return CSS with one ``@page :nth(K)`` rule per page, each carrying its QR."""
     ds_number = document.enveloppe_projet.dossier_ds.ds_number
+    annee = document.enveloppe_projet.enveloppe.annee
     dotation = document.enveloppe_projet.dotation
     rules = []
     for page in range(1, page_count + 1):
-        payload = build_payload(ds_number, dotation, document.type, page)
+        payload = build_payload(ds_number, annee, dotation, document.type, page)
         data_uri = generate_qr_png_data_uri(payload)
         rules.append(
             f"@page :nth({page}) {{ @bottom-left {{ content: url('{data_uri}'); }} }}"

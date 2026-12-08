@@ -18,36 +18,52 @@ from gsl.notification.qr.codec import (
 
 def test_build_payload_format():
     assert (
-        build_payload(123456, Dotation.DETR, GeneratedDocument.Type.ARRETE, 1)
-        == "GSL1:123456:D:A:1"
+        build_payload(123456, 2026, Dotation.DETR, GeneratedDocument.Type.ARRETE, 1)
+        == "GSL2:123456:2026:D:A:1"
     )
 
 
 @pytest.mark.parametrize("dotation", [Dotation.DETR, Dotation.DSIL])
 @pytest.mark.parametrize("document_type", GeneratedDocument.Type)
 def test_build_and_parse_roundtrip(dotation, document_type):
-    payload = build_payload(987654, dotation, document_type, 3)
+    payload = build_payload(987654, 2026, dotation, document_type, 3)
     assert parse_payload(payload) == QrPayload(
         ds_number=987654,
+        annee=2026,
         dotation=dotation,
         document_type=document_type,
         page=3,
     )
 
 
+def test_parse_legacy_payload_without_annee():
+    assert parse_payload("GSL1:123456:D:A:1") == QrPayload(
+        ds_number=123456,
+        annee=None,
+        dotation=Dotation.DETR,
+        document_type=GeneratedDocument.Type.ARRETE,
+        page=1,
+    )
+
+
 def test_build_payload_rejects_bad_dotation():
     with pytest.raises(ValueError):
-        build_payload(1, "ZZZZ", GeneratedDocument.Type.ARRETE, 1)
+        build_payload(1, 2026, "ZZZZ", GeneratedDocument.Type.ARRETE, 1)
 
 
 def test_build_payload_rejects_bad_document_type():
     with pytest.raises(ValueError):
-        build_payload(1, Dotation.DETR, "facture", 1)
+        build_payload(1, 2026, Dotation.DETR, "facture", 1)
 
 
 def test_build_payload_rejects_bad_page():
     with pytest.raises(ValueError):
-        build_payload(1, Dotation.DETR, GeneratedDocument.Type.ARRETE, 0)
+        build_payload(1, 2026, Dotation.DETR, GeneratedDocument.Type.ARRETE, 0)
+
+
+def test_build_payload_rejects_bad_annee():
+    with pytest.raises(ValueError):
+        build_payload(1, 26, Dotation.DETR, GeneratedDocument.Type.ARRETE, 1)
 
 
 @pytest.mark.parametrize(
@@ -55,10 +71,13 @@ def test_build_payload_rejects_bad_page():
     [
         "",
         "not a payload",
-        "GSL2:1:D:A:1",  # wrong version prefix
-        "GSL1:abc:D:A:1",  # non-numeric ds_number
-        "GSL1:1:D:A",  # missing page
-        "GSL1:1:X:A:1",  # bad dotation
+        "GSL3:1:2026:D:A:1",  # unknown version prefix
+        "GSL2:1:D:A:1",  # missing annee
+        "GSL1:1:2026:D:A:1",  # annee in a legacy payload
+        "GSL2:abc:2026:D:A:1",  # non-numeric ds_number
+        "GSL2:1:2026:D:A",  # missing page
+        "GSL2:1:2026:X:A:1",  # bad dotation
+        "GSL1:1:X:A:1",  # bad dotation (legacy)
     ],
 )
 def test_parse_payload_returns_none_on_invalid(raw):
@@ -66,8 +85,9 @@ def test_parse_payload_returns_none_on_invalid(raw):
 
 
 def test_parse_payload_tolerates_whitespace():
-    assert parse_payload("  GSL1:42:S:L:2  \n") == QrPayload(
+    assert parse_payload("  GSL2:42:2026:S:L:2  \n") == QrPayload(
         ds_number=42,
+        annee=2026,
         dotation=Dotation.DSIL,
         document_type=GeneratedDocument.Type.LETTRE,
         page=2,
@@ -75,7 +95,7 @@ def test_parse_payload_tolerates_whitespace():
 
 
 def test_generate_qr_png_data_uri_is_a_valid_png():
-    uri = generate_qr_png_data_uri("GSL1:1:D:A:1")
+    uri = generate_qr_png_data_uri("GSL2:1:2026:D:A:1")
     assert uri.startswith("data:image/png;base64,")
 
     png_bytes = base64.b64decode(uri.split(",", 1)[1])
@@ -134,6 +154,7 @@ def test_qr_roundtrip_through_generated_pdf():
         assert payloads, f"No GSL QR decoded on page {page_idx}"
         assert payloads[0] == QrPayload(
             ds_number=7654321,
+            annee=enveloppe_projet.enveloppe.annee,
             dotation=enveloppe_projet.dotation,
             document_type=document.type,
             page=page_idx,
