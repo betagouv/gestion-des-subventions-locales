@@ -42,7 +42,7 @@
                     </ul>
                     {% for enveloppe_projet in enveloppe_projets %}
                         <p>
-                            <b>{{ enveloppe_projet.dotation }}</b>
+                            <b>{{ enveloppe_projet.dotation }} - {{ enveloppe_projet.enveloppe.annee }}</b>
                         </p>
                         <ul class="no-list-style">
                             {% include "includes/projet_detail/_enveloppe_projet_financial_informations.html" %}
