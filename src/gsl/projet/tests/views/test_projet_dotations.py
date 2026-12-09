@@ -21,6 +21,8 @@ from gsl.projet.tests.factories import (
     DsilProjetFactory,
     ProjetFactory,
 )
+from gsl.simulation.models import SimulationProjet
+from gsl.simulation.tests.factories import SimulationProjetFactory
 
 pytestmark = pytest.mark.django_db()
 
@@ -394,38 +396,241 @@ def test_dotation_card_form_requires_assiette():
 
 
 @pytest.mark.parametrize(
-    "status", (ProjetStatus.ACCEPTED, ProjetStatus.REFUSED, ProjetStatus.DISMISSED)
+    "status, has_montant",
+    (
+        (ProjetStatus.ACCEPTED, True),
+        (ProjetStatus.REFUSED, False),
+        (ProjetStatus.DISMISSED, False),
+    ),
 )
-def test_programmed_dotation_card_form_only_edits_the_annee(status):
+def test_programmed_dotation_card_form_fields(status, has_montant):
     user = CollegueFactory()
-    projet = ProjetFactory(dossier_ds__perimetre=user.perimetre)
-    enveloppe_projet = DsilProjetFactory(projet=projet, status=status)
+    enveloppe_projet = _programmed_detr(user, status=status)
 
     content = _get_dotation_card_fragment(
         user, enveloppe_projet, edit=True
     ).content.decode()
 
     assert 'name="annee"' in content
-    assert 'name="assiette"' not in content
-    assert 'name="detr_avis_commission"' not in content
+    assert 'name="assiette"' in content
+    assert 'name="detr_avis_commission"' in content
+    assert ('name="montant"' in content) is has_montant
+
+
+NOTIFIED_WARNING = "Cette dotation a déjà été notifiée"
 
 
 @pytest.mark.parametrize(
-    "status", (ProjetStatus.ACCEPTED, ProjetStatus.REFUSED, ProjetStatus.DISMISSED)
+    "status, notified, warned",
+    (
+        (ProjetStatus.ACCEPTED, True, True),
+        (ProjetStatus.ACCEPTED, False, False),
+        (ProjetStatus.REFUSED, True, False),
+    ),
 )
-def test_programmed_dotation_card_form_ignores_the_assiette(status):
+def test_dotation_card_form_warns_about_a_notified_acceptance(status, notified, warned):
     user = CollegueFactory()
-    projet = ProjetFactory(dossier_ds__perimetre=user.perimetre)
-    enveloppe_projet = DsilProjetFactory(projet=projet, status=status, assiette=10_000)
+    enveloppe_projet = _programmed_detr(
+        user, status=status, notified_at=timezone.now() if notified else None
+    )
+
+    content = _get_dotation_card_fragment(
+        user, enveloppe_projet, edit=True
+    ).content.decode()
+
+    assert (NOTIFIED_WARNING in content) is warned
+
+
+@pytest.mark.parametrize("notified", (False, True))
+@mock.patch.object(DsService, "update_ds_annotations_for_one_dotation")
+def test_accepted_dotation_card_form_updates_montant_simulations_and_dn(
+    mock_update_ds, notified
+):
+    user = CollegueFactory()
+    enveloppe_projet = _programmed_detr(
+        user,
+        status=ProjetStatus.ACCEPTED,
+        assiette=100_000,
+        montant=20_000,
+        detr_avis_commission=True,
+        notified_at=timezone.now() if notified else None,
+    )
+    simulation_projet = SimulationProjetFactory(
+        enveloppe_projet=enveloppe_projet,
+        status=SimulationProjet.STATUS_ACCEPTED,
+        montant=20_000,
+    )
+
+    response = ClientWithLoggedUserFactory(user=user).post(
+        _dotation_card_form_url(enveloppe_projet),
+        {
+            "annee": 2026,
+            "assiette": "80 000 €",
+            "montant": "40 000 €",
+            "detr_avis_commission": "True",
+        },
+        headers={"HX-Request": "true"},
+    )
+
+    assert "Modifications enregistrées" in response.content.decode()
+    enveloppe_projet.refresh_from_db()
+    assert enveloppe_projet.status == ProjetStatus.ACCEPTED
+    assert enveloppe_projet.assiette == 80_000
+    assert enveloppe_projet.montant == 40_000
+    assert enveloppe_projet.is_notified == notified
+    simulation_projet.refresh_from_db()
+    assert simulation_projet.montant == 40_000
+    mock_update_ds.assert_called_once_with(
+        dossier=enveloppe_projet.projet.dossier_ds,
+        user=user,
+        dotations_to_be_checked=[Dotation.DETR],
+        annotations_dotation_to_update=Dotation.DETR,
+        assiette=80_000.0,
+        montant=40_000.0,
+        taux=50.0,
+    )
+    assert set(
+        ProjetAction.objects.filter(
+            projet=enveloppe_projet.projet, actor=user
+        ).values_list("action_type", "euro_field_value")
+    ) == {
+        (ProjetAction.TYPE_ASSIETTE_MODIFIED, 80_000),
+        (ProjetAction.TYPE_MONTANT_MODIFIED, 40_000),
+    }
+
+
+@mock.patch.object(DsService, "update_ds_annotations_for_one_dotation")
+def test_accepted_dotation_card_form_without_montant_nor_assiette_change_skips_dn(
+    mock_update_ds,
+):
+    user = CollegueFactory()
+    enveloppe_projet = _programmed_detr(
+        user,
+        status=ProjetStatus.ACCEPTED,
+        assiette=100_000,
+        montant=20_000,
+        detr_avis_commission=None,
+    )
 
     ClientWithLoggedUserFactory(user=user).post(
         _dotation_card_form_url(enveloppe_projet),
-        {"annee": enveloppe_projet.enveloppe.annee, "assiette": "50000"},
+        {
+            "annee": 2026,
+            "assiette": "100000",
+            "montant": "20000",
+            "detr_avis_commission": "True",
+        },
         headers={"HX-Request": "true"},
     )
 
     enveloppe_projet.refresh_from_db()
-    assert enveloppe_projet.assiette == 10_000
+    assert enveloppe_projet.detr_avis_commission is True
+    mock_update_ds.assert_not_called()
+
+
+@mock.patch.object(DsService, "update_ds_annotations_for_one_dotation")
+def test_accepted_dotation_card_form_refuses_a_montant_above_the_assiette(
+    mock_update_ds,
+):
+    user = CollegueFactory()
+    enveloppe_projet = _programmed_detr(
+        user, status=ProjetStatus.ACCEPTED, assiette=100_000, montant=20_000
+    )
+
+    response = ClientWithLoggedUserFactory(user=user).post(
+        _dotation_card_form_url(enveloppe_projet),
+        {"annee": 2026, "assiette": "30000", "montant": "40000"},
+        headers={"HX-Request": "true"},
+    )
+
+    assert "Le montant retenu ne peut pas être supérieur" in html.unescape(
+        response.content.decode()
+    )
+    enveloppe_projet.refresh_from_db()
+    assert (enveloppe_projet.assiette, enveloppe_projet.montant) == (100_000, 20_000)
+    mock_update_ds.assert_not_called()
+
+
+@mock.patch.object(
+    DsService,
+    "update_ds_annotations_for_one_dotation",
+    side_effect=DsServiceException("DN indisponible"),
+)
+def test_accepted_dotation_card_form_is_rolled_back_when_dn_fails(_mock_update_ds):
+    user = CollegueFactory()
+    enveloppe_projet = _programmed_detr(
+        user, status=ProjetStatus.ACCEPTED, assiette=100_000, montant=20_000
+    )
+    simulation_projet = SimulationProjetFactory(
+        enveloppe_projet=enveloppe_projet,
+        status=SimulationProjet.STATUS_ACCEPTED,
+        montant=20_000,
+    )
+
+    response = ClientWithLoggedUserFactory(user=user).post(
+        _dotation_card_form_url(enveloppe_projet),
+        {"annee": 2027, "assiette": "80000", "montant": "40000"},
+        headers={"HX-Request": "true"},
+    )
+
+    assert "HX-Refresh" not in response.headers
+    content = response.content.decode()
+    assert "DN indisponible" in content
+    assert 'name="montant"' in content
+    enveloppe_projet.refresh_from_db()
+    assert enveloppe_projet.enveloppe.annee == 2026
+    assert (enveloppe_projet.assiette, enveloppe_projet.montant) == (100_000, 20_000)
+    simulation_projet.refresh_from_db()
+    assert simulation_projet.montant == 20_000
+    assert not ProjetAction.objects.filter(projet=enveloppe_projet.projet).exists()
+
+
+@pytest.mark.parametrize("status", ProjetStatus.NEGATIVE)
+@mock.patch.object(DsService, "update_ds_annotations_for_one_dotation")
+def test_negative_dotation_card_form_saves_assiette_and_avis_without_dn(
+    mock_update_ds, status
+):
+    user = CollegueFactory()
+    enveloppe_projet = _programmed_detr(
+        user,
+        status=status,
+        assiette=100_000,
+        detr_avis_commission=None,
+        notified_at=timezone.now(),
+    )
+
+    ClientWithLoggedUserFactory(user=user).post(
+        _dotation_card_form_url(enveloppe_projet),
+        {
+            "annee": 2026,
+            "assiette": "80000",
+            "montant": "40000",
+            "detr_avis_commission": "False",
+        },
+        headers={"HX-Request": "true"},
+    )
+
+    enveloppe_projet.refresh_from_db()
+    assert enveloppe_projet.status == status
+    assert enveloppe_projet.assiette == 80_000
+    assert enveloppe_projet.montant is None
+    assert enveloppe_projet.detr_avis_commission is False
+    assert enveloppe_projet.is_notified
+    mock_update_ds.assert_not_called()
+
+
+def _programmed_detr(user, **kwargs):
+    """A DETR on 2026, above the threshold of the commission avis."""
+    projet = ProjetFactory(
+        dossier_ds__perimetre=user.perimetre,
+        dossier_ds__demande_montant=100_000,
+        dossier_ds__finance_cout_total=400_000,
+    )
+    return DetrProjetFactory(
+        projet=projet,
+        enveloppe=DetrEnveloppeFactory(perimetre=user.perimetre, annee=2026),
+        **kwargs,
+    )
 
 
 def test_dotation_card_fragment_cannot_be_fetched_outside_perimetre():
@@ -1126,9 +1331,9 @@ def test_dotation_card_form_bascules_the_dotation(status, notified):
         assiette=10_000,
         notified_at=timezone.now() if notified else None,
     )
-    data = {"annee": 2027}
-    if status == ProjetStatus.PROCESSING:
-        data["assiette"] = "10000"
+    data = {"annee": 2027, "assiette": "10000"}
+    if status == ProjetStatus.ACCEPTED:
+        data["montant"] = str(enveloppe_projet.montant)
 
     response = ClientWithLoggedUserFactory(user=user).post(
         _dotation_card_form_url(enveloppe_projet),

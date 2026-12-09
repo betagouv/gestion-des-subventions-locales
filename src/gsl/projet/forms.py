@@ -15,6 +15,7 @@ from gsl.historique.models import ProjetAction
 from gsl.programmation.models import Enveloppe
 from gsl.simulation.models import SimulationProjet
 
+from .constants import ProjetStatus
 from .models import EnveloppeProjet, Projet, ProjetNote
 
 logger = getLogger(__name__)
@@ -242,8 +243,9 @@ class InlineRadioSelect(dsfr_widgets.InlineRadioSelect):
 
 class DotationCardForm(EnveloppeProjetForm):
     """The editable fields of an enveloppe projet, saved together from its card in
-    the dotations tab: its year whatever its status; while in processing, also its
-    assiette and, for a DETR one reaching the threshold, the commission avis."""
+    the dotations tab, whatever its status, notified or not: its year, its assiette
+    and, for a DETR one reaching the threshold, the commission avis. An accepted one
+    also gets its montant, both sent to its simulations and to the DN annotations."""
 
     annee = forms.TypedChoiceField(
         label="Année de traitement",
@@ -263,7 +265,18 @@ class DotationCardForm(EnveloppeProjetForm):
         ),
     )
 
-    field_order = ["annee", "detr_avis_commission", "assiette"]
+    montant = FrenchDecimalField(
+        label="Montant retenu",
+        required=True,
+        help_text="Ce montant est reporté sur toutes les simulations de cette dotation.",
+        widget=forms.TextInput(
+            attrs={
+                **MONTANT_INPUT_ATTRS,
+                "data-format-montant-suffix-value": " €",
+                "data-format-montant-minimum-fraction-digits-value": "0",
+            }
+        ),
+    )
 
     class Meta:
         model = EnveloppeProjet
@@ -283,14 +296,10 @@ class DotationCardForm(EnveloppeProjetForm):
             for occupee in self.instance.annees_occupees
         }
 
-        if self.instance.is_programmee:
-            # Once programmed, only its campagne can still be corrected.
-            del self.fields["assiette"]
-            del self.fields["detr_avis_commission"]
-            return
-        self.fields["assiette"].widget.attrs["aria-describedby"] = (
-            f"{self['assiette'].auto_id}-messages"
-        )
+        if self.instance.status == ProjetStatus.ACCEPTED:
+            self.fields["montant"].initial = self.instance.montant
+        else:
+            del self.fields["montant"]
         if not self.has_detr_avis_commission:
             del self.fields["detr_avis_commission"]
 
@@ -314,12 +323,61 @@ class DotationCardForm(EnveloppeProjetForm):
             )
         return annee
 
+    def clean(self):
+        cleaned_data = super().clean()
+        montant = cleaned_data.get("montant")
+        assiette = cleaned_data.get("assiette")
+        if montant is not None and assiette is not None and montant > assiette:
+            self.add_error(
+                "montant",
+                "Le montant retenu ne peut pas être supérieur à l'assiette "
+                "subventionnable.",
+            )
+        return cleaned_data
+
+    @property
+    def montant_or_assiette_changed(self) -> bool:
+        return bool({"assiette", "montant"} & set(self.changed_data))
+
     @transaction.atomic
     def save(self, commit=True):
         instance = super().save(commit=commit)
-        if commit and self.annee_changed:
+        if not commit:
+            return instance
+        if "assiette" in self.changed_data:
+            ProjetAction.objects.create(
+                projet=instance.projet,
+                action_type=ProjetAction.TYPE_ASSIETTE_MODIFIED,
+                actor=self.user,
+                source=ProjetAction.SOURCE_TURGOT,
+                dotation=instance.dotation,
+                euro_field_value=instance.assiette,
+                form_id=f"{type(self).__module__}.{type(self).__qualname__}",
+            )
+        if self.annee_changed:
             instance.basculer(self.cleaned_data["annee"], actor=self.user)
+        # Last, so that a DN failure cancels everything.
+        if (
+            instance.status == ProjetStatus.ACCEPTED
+            and self.montant_or_assiette_changed
+        ):
+            self._accept_with_new_montant(instance)
         return instance
+
+    def _accept_with_new_montant(self, instance: EnveloppeProjet) -> None:
+        """Sends the montant to the simulations and, with the assiette and the taux,
+        to the DN annotations."""
+        try:
+            instance.accept(
+                montant=self.cleaned_data["montant"],
+                enveloppe=instance.enveloppe,
+                user=self.user,
+            )
+        except DsServiceException as err:
+            self.add_error(None, str(err))
+            transaction.set_rollback(True)
+            return
+        instance.save()
 
 
 class EnveloppeProjetCreateForm(DotationCardForm):
