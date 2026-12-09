@@ -1,4 +1,5 @@
 import logging
+from urllib.parse import urldefrag
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
@@ -95,6 +96,6 @@ class DossierSansPieceUpdateView(OpenHtmxModalMixin, UpdateView):
             self.request,
             "Les informations du dossier ont été mises à jour avec succès.",
         )
-        return HttpResponseClientRedirect(
-            self.request.headers.get("HX-Current-URL", self.request.path)
-        )
+        # Without its #fragment: the browser would only scroll to the same URL.
+        current_url = self.request.headers.get("HX-Current-URL", self.request.path)
+        return HttpResponseClientRedirect(urldefrag(current_url).url)

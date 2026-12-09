@@ -248,6 +248,8 @@ class SimulationProjetStatusUpdateView(OpenHtmxModalMixin, UpdateView):
     `gsl.simulation.templatetags.simulation_filters`
     """
 
+    open_modal_on_post = True
+
     model = SimulationProjet
     form_class = SimulationProjetStatusForm
     template_name = "htmx/go_back_to_simulation_state_modal.html"
@@ -451,6 +453,8 @@ class BulkSimulationProjetStatusUpdateView(OpenHtmxModalMixin, TemplateView):
     behavior stays authoritative.
     """
 
+    open_modal_on_post = True
+
     modal_id = BULK_STATUS_MODAL_ID
     http_method_names = ["post"]
 
@@ -637,6 +641,8 @@ class ProgrammationStatusUpdateView(OpenHtmxModalMixin, UpdateView):
     SimulationProjetStatusUpdateView and the bulk view), driven by
     the injected `status` kwarg.
     """
+
+    open_modal_on_post = True
 
     context_object_name = "simulation_projet"
     form_class = SimulationProjetStatusForm

@@ -112,6 +112,46 @@ class TestDossierSansPieceUpdateView:
         assert f"#{modal_id}-button" in response.headers["HX-Trigger-After-Settle"]
         assert f'id="id_{dossier_sans_pieces.pk}_demande_montant"' in content
 
+    def test_invalid_post_renders_form_without_toggling_the_open_modal(
+        self, user_with_perimetre, dossier_sans_pieces
+    ):
+        client = ClientWithLoggedUserFactory(user=user_with_perimetre)
+        url = reverse("ds:dossier-sans-piece-update", args=[dossier_sans_pieces.pk])
+        response = client.post(
+            url,
+            data={"finance_cout_total": "100000", "demande_montant": "50000"},
+            headers=HTMX_HEADERS,
+        )
+
+        assert response.status_code == 200
+        assert response.context["form"].errors["demande_dispositif_sollicite"]
+        assert "<dialog" not in response.content.decode()
+        assert "HX-Trigger-After-Settle" not in response.headers
+
+    def test_valid_post_redirects_to_current_url_without_fragment(
+        self, user_with_perimetre, dossier_sans_pieces
+    ):
+        client = ClientWithLoggedUserFactory(user=user_with_perimetre)
+        url = reverse("ds:dossier-sans-piece-update", args=[dossier_sans_pieces.pk])
+        response = client.post(
+            url,
+            data={
+                "demande_dispositif_sollicite": [Dotation.DETR],
+                "finance_cout_total": "100000",
+                "demande_montant": "50000",
+            },
+            headers={
+                **HTMX_HEADERS,
+                "HX-Current-URL": "http://testserver/projets/liste/a-completer?page=2#content",
+            },
+        )
+
+        assert response.status_code == 200
+        assert (
+            response.headers["HX-Redirect"]
+            == "http://testserver/projets/liste/a-completer?page=2"
+        )
+
     def test_view_not_accessible_without_htmx(
         self, user_with_perimetre, dossier_sans_pieces
     ):
