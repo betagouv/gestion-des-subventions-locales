@@ -278,8 +278,6 @@ class DotationCardForm(EnveloppeProjetForm):
         ),
     )
 
-    field_order = ["annee", "detr_avis_commission", "assiette", "montant"]
-
     class Meta:
         model = EnveloppeProjet
         fields = ["assiette", "detr_avis_commission"]
@@ -302,11 +300,6 @@ class DotationCardForm(EnveloppeProjetForm):
             self.fields["montant"].initial = self.instance.montant
         else:
             del self.fields["montant"]
-        for name in ("assiette", "montant"):
-            if name in self.fields:
-                self.fields[name].widget.attrs["aria-describedby"] = (
-                    f"{self[name].auto_id}-messages"
-                )
         if not self.has_detr_avis_commission:
             del self.fields["detr_avis_commission"]
 

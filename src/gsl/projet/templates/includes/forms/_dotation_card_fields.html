@@ -23,7 +23,7 @@
             <label class="fr-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
             {{ field }}
             <div class="fr-messages-group"
-                 id="{{ field.auto_id }}-messages"
+                 id="{{ field.auto_id }}_helptext"
                  aria-live="polite">
                 {% for error in field.errors %}<p class="fr-message fr-message--error">{{ error }}</p>{% endfor %}
                 <p class="fr-message fr-message--info">{{ field.help_text }}</p>
