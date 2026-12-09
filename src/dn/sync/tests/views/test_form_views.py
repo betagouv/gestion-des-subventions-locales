@@ -19,6 +19,8 @@ from gsl.projet.tests.factories import ProjetFactory
 
 pytestmark = pytest.mark.django_db
 
+HTMX_HEADERS = {"HX-Request": "true"}
+
 
 class TestDossierSansPieceUpdateViewCategories:
     @pytest.fixture
@@ -61,9 +63,9 @@ class TestDossierSansPieceUpdateViewCategories:
         with patch(
             "dn.sync.forms.EnveloppeProjetService.create_or_update_enveloppe_projet_from_projet"
         ):
-            response = client.post(url, data=form_data)
+            response = client.post(url, data=form_data, headers=HTMX_HEADERS)
 
-        assert response.status_code == 302
+        assert response.status_code == 200
         dossier.refresh_from_db()
         assert dossier.demande_categorie_detr == cat_detr
         assert dossier.demande_categorie_dsil == cat_dsil
@@ -90,10 +92,34 @@ class TestDossierSansPieceUpdateView:
     ):
         client = ClientWithLoggedUserFactory(user=user_with_perimetre)
         url = reverse("ds:dossier-sans-piece-update", args=[dossier_sans_pieces.pk])
-        response = client.get(url)
+        response = client.get(url, headers=HTMX_HEADERS)
 
         assert response.status_code == 200
         assert "form" in response.context
+
+    def test_view_get_renders_modal_and_opens_it(
+        self, user_with_perimetre, dossier_sans_pieces
+    ):
+        client = ClientWithLoggedUserFactory(user=user_with_perimetre)
+        url = reverse("ds:dossier-sans-piece-update", args=[dossier_sans_pieces.pk])
+        response = client.get(url, headers=HTMX_HEADERS)
+
+        modal_id = f"dossier-sans-piece-modal-{dossier_sans_pieces.pk}"
+        content = response.content.decode()
+        assert "<dialog" in content
+        assert f'id="{modal_id}"' in content
+        assert f'id="{modal_id}-button"' in content
+        assert f"#{modal_id}-button" in response.headers["HX-Trigger-After-Settle"]
+        assert f'id="id_{dossier_sans_pieces.pk}_demande_montant"' in content
+
+    def test_view_not_accessible_without_htmx(
+        self, user_with_perimetre, dossier_sans_pieces
+    ):
+        client = ClientWithLoggedUserFactory(user=user_with_perimetre)
+        url = reverse("ds:dossier-sans-piece-update", args=[dossier_sans_pieces.pk])
+        response = client.get(url)
+
+        assert response.status_code == 400
 
     def test_view_not_accessible_for_dossier_not_sans_pieces(self, user_with_perimetre):
         perimetre = user_with_perimetre.perimetre
@@ -105,7 +131,7 @@ class TestDossierSansPieceUpdateView:
 
         client = ClientWithLoggedUserFactory(user=user_with_perimetre)
         url = reverse("ds:dossier-sans-piece-update", args=[dossier.pk])
-        response = client.get(url)
+        response = client.get(url, headers=HTMX_HEADERS)
 
         assert response.status_code == 404
 
@@ -119,15 +145,16 @@ class TestDossierSansPieceUpdateView:
 
         client = ClientWithLoggedUserFactory(user=user_with_perimetre)
         url = reverse("ds:dossier-sans-piece-update", args=[dossier.pk])
-        response = client.get(url)
+        response = client.get(url, headers=HTMX_HEADERS)
 
         assert response.status_code == 404
 
-    def test_view_post_success_redirects_to_projet(
+    def test_view_post_success_reloads_current_page(
         self, user_with_perimetre, dossier_sans_pieces
     ):
         client = ClientWithLoggedUserFactory(user=user_with_perimetre)
         url = reverse("ds:dossier-sans-piece-update", args=[dossier_sans_pieces.pk])
+        current_url = reverse("projet:a-completer-list")
 
         form_data = {
             "demande_dispositif_sollicite": [Dotation.DETR],
@@ -138,13 +165,14 @@ class TestDossierSansPieceUpdateView:
         with patch(
             "dn.sync.forms.EnveloppeProjetService.create_or_update_enveloppe_projet_from_projet"
         ):
-            response = client.post(url, data=form_data)
+            response = client.post(
+                url,
+                data=form_data,
+                headers={**HTMX_HEADERS, "HX-Current-URL": current_url},
+            )
 
-        assert response.status_code == 302
-        expected_redirect = reverse(
-            "gsl_projet:get-projet", args=[dossier_sans_pieces.projet.pk]
-        )
-        assert response.url == expected_redirect
+        assert response.status_code == 200
+        assert response.headers["HX-Redirect"] == current_url
 
     def test_view_post_success_updates_dossier(
         self, user_with_perimetre, dossier_sans_pieces
@@ -161,7 +189,7 @@ class TestDossierSansPieceUpdateView:
         with patch(
             "dn.sync.forms.EnveloppeProjetService.create_or_update_enveloppe_projet_from_projet"
         ):
-            client.post(url, data=form_data)
+            client.post(url, data=form_data, headers=HTMX_HEADERS)
 
         dossier_sans_pieces.refresh_from_db()
         assert Dotation.DETR in dossier_sans_pieces.demande_dispositif_sollicite
@@ -180,20 +208,21 @@ class TestDossierSansPieceUpdateView:
             "demande_montant": "",
         }
 
-        response = client.post(url, data=form_data)
+        response = client.post(url, data=form_data, headers=HTMX_HEADERS)
 
         assert response.status_code == 200
         assert "form" in response.context
         form = response.context["form"]
         assert not form.is_valid()
         assert "demande_dispositif_sollicite" in form.errors
+        assert "<dialog" not in response.content.decode()
 
     def test_view_not_accessible_for_anonymous_user(self, dossier_sans_pieces):
         from django.test import Client
 
         client = Client()
         url = reverse("ds:dossier-sans-piece-update", args=[dossier_sans_pieces.pk])
-        response = client.get(url)
+        response = client.get(url, headers=HTMX_HEADERS)
 
         assert response.status_code == 302
         assert "/comptes/login" in response.url
@@ -204,6 +233,6 @@ class TestDossierSansPieceUpdateView:
         staff_user = CollegueFactory(is_staff=True, perimetre=None)
         client = ClientWithLoggedUserFactory(user=staff_user)
         url = reverse("ds:dossier-sans-piece-update", args=[dossier_sans_pieces.pk])
-        response = client.get(url)
+        response = client.get(url, headers=HTMX_HEADERS)
 
         assert response.status_code == 200
