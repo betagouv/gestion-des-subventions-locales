@@ -157,20 +157,88 @@ def test_launch_without_any_eligible_projet_renders_an_error(
     assert "Aucun projet à notifier." in response.content.decode()
 
 
-def test_launch_skips_a_projet_whose_most_recent_campagne_is_another_one(
-    client, make_enveloppe_projet, perimetre, detr_enveloppe
-):
-    refused = make_enveloppe_projet()
-    EnveloppeProjetFactory(
-        projet=refused.projet,
+def _add_dsil_on_the_next_campagne(enveloppe_projet, perimetre, **kwargs):
+    return EnveloppeProjetFactory(
+        projet=enveloppe_projet.projet,
         dotation=Dotation.DSIL,
         enveloppe=DsilEnveloppeFactory(
-            perimetre=perimetre, annee=detr_enveloppe.annee + 1
+            perimetre=perimetre, annee=enveloppe_projet.enveloppe.annee + 1
         ),
-        status=ProjetStatus.REFUSED,
+        **kwargs,
     )
 
+
+def test_launch_notifies_the_enveloppe_projets_not_notified_on_every_campagne(
+    client, make_enveloppe_projet, perimetre, dn
+):
+    refused = make_enveloppe_projet()
+    _add_dsil_on_the_next_campagne(refused, perimetre, status=ProjetStatus.REFUSED)
+
+    _post_start(client, refused)
+
+    job = BulkActionsJob.objects.get(action=BulkAction.NOTIFY_REFUS)
+    assert job.object_ids == [refused.projet_id]
+    dn.refuser.assert_called_once()
+
+
+def test_launch_skips_a_row_already_notified(client, make_enveloppe_projet, perimetre):
+    notified = make_enveloppe_projet(notified_at=timezone.now())
+    _add_dsil_on_the_next_campagne(notified, perimetre, status=ProjetStatus.REFUSED)
+
+    response = _post_launch(client, notified)
+
+    assert "Aucun projet à notifier." in response.content.decode()
+
+
+def test_launch_skips_a_projet_with_one_to_notify_still_processing(
+    client, make_enveloppe_projet, perimetre
+):
+    refused = make_enveloppe_projet()
+    _add_dsil_on_the_next_campagne(refused, perimetre, status=ProjetStatus.PROCESSING)
+
     response = _post_launch(client, refused)
+
+    assert "Aucun projet à notifier." in response.content.decode()
+
+
+def test_refus_launch_skips_a_projet_accepted_on_another_campagne_not_notified(
+    client, make_enveloppe_projet, perimetre
+):
+    refused = make_enveloppe_projet()
+    _add_dsil_on_the_next_campagne(refused, perimetre, status=ProjetStatus.ACCEPTED)
+
+    response = _post_launch(client, refused)
+
+    assert "Aucun projet à notifier." in response.content.decode()
+
+
+def test_accepted_launch_accepts_a_projet_accepted_on_another_campagne(
+    client, make_enveloppe_projet, perimetre, dn
+):
+    """DETR notified, DETR of the next campagne refused and DSIL accepted not
+    notified: the projet gets accepted."""
+    refused = make_enveloppe_projet()
+    dsil = _add_dsil_on_the_next_campagne(
+        refused, perimetre, status=ProjetStatus.ACCEPTED
+    )
+    LettreEtArreteSignesFactory(enveloppe_projet=dsil)
+
+    _post_start(client, refused, message="", kind=ACCEPTED)
+
+    job = BulkActionsJob.objects.get(action=BulkAction.NOTIFY_ACCEPTED)
+    assert job.object_ids == [refused.projet_id]
+    assert job.succeeded_count == 1
+    dn.accepter.assert_called_once()
+    dn.refuser.assert_not_called()
+
+
+def test_accepted_launch_needs_the_signed_documents_of_every_campagne(
+    client, make_enveloppe_projet, perimetre
+):
+    signed = make_enveloppe_projet(status=ProjetStatus.ACCEPTED, signed=True)
+    _add_dsil_on_the_next_campagne(signed, perimetre, status=ProjetStatus.ACCEPTED)
+
+    response = _post_launch(client, signed, kind=ACCEPTED)
 
     assert "Aucun projet à notifier." in response.content.decode()
 

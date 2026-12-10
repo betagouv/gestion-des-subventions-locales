@@ -1,6 +1,7 @@
 import pytest
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
 
 from dn.sync.models import Dotation
 from gsl.core.tests.factories import CollegueFactory
@@ -82,20 +83,23 @@ def test_analyze_form_rejects_large_file(file_size, is_valid):
 @pytest.mark.django_db
 def test_attach_form_only_offers_documents_importable_on_the_projet():
     projet = ProjetFactory()
-    EnveloppeProjetFactory(
+    enveloppe_projet = EnveloppeProjetFactory(
         projet=projet, dotation=Dotation.DETR, status=ProjetStatus.ACCEPTED
     )
+    annee = enveloppe_projet.annee
 
     form = ManualDocumentAttachForm(projet=projet)
 
     assert dict(form.fields["document"].choices) == {
-        f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}-DETR": "Lettre et arrêté signés DETR",
-        f"{UploadedDocument.Type.ANNEXE}-DETR": "Annexe DETR",
+        f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}-{enveloppe_projet.pk}": (
+            f"Lettre et arrêté signés DETR {annee}"
+        ),
+        f"{UploadedDocument.Type.ANNEXE}-{enveloppe_projet.pk}": f"Annexe DETR {annee}",
     }
 
 
 @pytest.mark.django_db
-def test_attach_form_saves_the_document_on_the_chosen_dotation():
+def test_attach_form_saves_the_document_on_the_chosen_enveloppe_projet():
     user = CollegueFactory()
     projet = ProjetFactory()
     enveloppe_projet = EnveloppeProjetFactory(
@@ -106,7 +110,7 @@ def test_attach_form_saves_the_document_on_the_chosen_dotation():
     form = ManualDocumentAttachForm(
         projet=projet,
         data={
-            "document": f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}-DETR",
+            "document": f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}-{enveloppe_projet.pk}",
             "key": key,
         },
     )
@@ -124,36 +128,48 @@ def test_attach_form_saves_the_document_on_the_chosen_dotation():
 
 
 @pytest.mark.django_db
-def test_attach_form_only_offers_documents_of_the_most_recent_campagne():
+def test_attach_form_only_offers_documents_of_enveloppe_projets_not_notified():
     projet = ProjetFactory()
     EnveloppeProjetFactory(
         projet=projet,
         status=ProjetStatus.ACCEPTED,
         enveloppe=DetrEnveloppeFactory(perimetre=projet.perimetre, annee=2026),
+        notified_at=timezone.now(),
     )
-    EnveloppeProjetFactory(
+    dsil_2026 = EnveloppeProjetFactory(
         projet=projet,
         status=ProjetStatus.ACCEPTED,
-        enveloppe=DsilEnveloppeFactory(perimetre=projet.perimetre, annee=2027),
+        enveloppe=DsilEnveloppeFactory(perimetre=projet.perimetre, annee=2026),
+    )
+    detr_2027 = EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.REFUSED,
+        enveloppe=DetrEnveloppeFactory(perimetre=projet.perimetre, annee=2027),
     )
 
     form = ManualDocumentAttachForm(projet=projet)
 
     assert dict(form.fields["document"].choices) == {
-        f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}-DSIL": "Lettre et arrêté signés DSIL",
-        f"{UploadedDocument.Type.ANNEXE}-DSIL": "Annexe DSIL",
+        f"{UploadedDocument.Type.LETTRE_REFUS_SIGNEE}-{detr_2027.pk}": (
+            "Lettre de refus signée DETR 2027"
+        ),
+        f"{UploadedDocument.Type.ANNEXE}-{detr_2027.pk}": "Annexe DETR 2027",
+        f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}-{dsil_2026.pk}": (
+            "Lettre et arrêté signés DSIL 2026"
+        ),
+        f"{UploadedDocument.Type.ANNEXE}-{dsil_2026.pk}": "Annexe DSIL 2026",
     }
 
 
 @pytest.mark.django_db
-def test_attach_form_saves_the_document_on_the_most_recent_campagne():
+def test_attach_form_saves_the_document_on_the_chosen_campagne():
     projet = ProjetFactory()
-    recent = EnveloppeProjetFactory(
+    EnveloppeProjetFactory(
         projet=projet,
         status=ProjetStatus.ACCEPTED,
         enveloppe=DetrEnveloppeFactory(perimetre=projet.perimetre, annee=2027),
     )
-    EnveloppeProjetFactory(
+    detr_2026 = EnveloppeProjetFactory(
         projet=projet,
         status=ProjetStatus.ACCEPTED,
         enveloppe=DetrEnveloppeFactory(perimetre=projet.perimetre, annee=2026),
@@ -162,14 +178,14 @@ def test_attach_form_saves_the_document_on_the_most_recent_campagne():
     form = ManualDocumentAttachForm(
         projet=projet,
         data={
-            "document": f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}-DETR",
+            "document": f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}-{detr_2026.pk}",
             "key": _parked_pdf(),
         },
     )
     assert form.is_valid(), form.errors
     document = form.save(CollegueFactory())
 
-    assert document.enveloppe_projet == recent
+    assert document.enveloppe_projet == detr_2026
 
 
 @pytest.mark.django_db
@@ -185,7 +201,7 @@ def test_attach_form_refuses_a_document_already_imported():
     form = ManualDocumentAttachForm(
         projet=projet,
         data={
-            "document": f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}-DETR",
+            "document": f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}-{enveloppe_projet.pk}",
             "key": _parked_pdf(),
         },
     )
@@ -197,14 +213,14 @@ def test_attach_form_refuses_a_document_already_imported():
 @pytest.mark.django_db
 def test_attach_form_refuses_a_key_outside_the_temporary_prefix():
     projet = ProjetFactory()
-    EnveloppeProjetFactory(
+    enveloppe_projet = EnveloppeProjetFactory(
         projet=projet, dotation=Dotation.DETR, status=ProjetStatus.ACCEPTED
     )
 
     form = ManualDocumentAttachForm(
         projet=projet,
         data={
-            "document": f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}-DETR",
+            "document": f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}-{enveloppe_projet.pk}",
             "key": f"{UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES}/programmation_projet_1/secret.pdf",
         },
     )

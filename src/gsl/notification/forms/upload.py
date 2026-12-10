@@ -137,7 +137,7 @@ class ManualDocumentAttachForm(DsfrBaseForm, forms.Form):
     """
     Fallback step of the import modal, when no QR code told us what the file
     is: the analyse step parked it under the temporary prefix, and the agent
-    names here the dotation and the document type it belongs to.
+    names here the enveloppe projet and the document type it belongs to.
 
     The projet comes from the URL and the uploader from the session, so
     neither can be aimed at another projet from the client side.
@@ -171,11 +171,12 @@ class ManualDocumentAttachForm(DsfrBaseForm, forms.Form):
 
     @cached_property
     def enveloppe_projet(self) -> EnveloppeProjet:
-        _, dotation = self.cleaned_data["document"].split("-")
+        _, enveloppe_projet_pk = self.cleaned_data["document"].split("-")
         return (
-            EnveloppeProjet.objects.for_dotation(dotation)
-            .in_most_recent_campagne()
-            .get(projet=self.projet)
+            EnveloppeProjet.objects.filter(projet=self.projet)
+            .not_notified()
+            .programmees()
+            .get(pk=enveloppe_projet_pk)
         )
 
     @cached_property
@@ -197,20 +198,19 @@ class ManualDocumentAttachForm(DsfrBaseForm, forms.Form):
 
 
 def uploadable_document_choices(projet) -> list[tuple[str, str]]:
-    """`(f"{document_type}-{dotation}", label)` for every document importable
-    on `projet`, in its most recent campagne. A document already imported keeps
-    its label but gets an empty value, which `RadioSelect` renders as a disabled
-    option.
+    """`(f"{document_type}-{enveloppe_projet.pk}", label)` for every document
+    importable on `projet`, on its enveloppe projets not notified yet. A document
+    already imported keeps its label but gets an empty value, which `RadioSelect`
+    renders as a disabled option.
     """
     choices = []
     enveloppe_projets = (
-        projet.enveloppeprojet_set.in_most_recent_campagne()
+        projet.enveloppeprojet_set.not_notified()
         .programmees()
-        .order_by("enveloppe__dotation")
+        .order_by("enveloppe__dotation", "enveloppe__annee")
         .prefetch_related("uploaded_documents")
     )
     for enveloppe_projet in enveloppe_projets:
-        dotation = enveloppe_projet.dotation
         uploaded_types = {doc.type for doc in enveloppe_projet.uploaded_documents.all()}
         for document_type in UploadedDocument.Type:
             if (
@@ -223,8 +223,9 @@ def uploadable_document_choices(projet) -> list[tuple[str, str]]:
             )
             choices.append(
                 (
-                    (f"{document_type}-{dotation}" if can_upload else ""),
-                    f"{document_type.label} {dotation.upper()}",
+                    (f"{document_type}-{enveloppe_projet.pk}" if can_upload else ""),
+                    f"{document_type.label} {enveloppe_projet.dotation.upper()} "
+                    f"{enveloppe_projet.annee}",
                 )
             )
     return choices

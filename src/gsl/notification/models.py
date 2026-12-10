@@ -38,13 +38,11 @@ class AttributedTextChoices(models.TextChoices):
 
 
 class DocumentQuerySet(models.QuerySet):
-    def in_most_recent_campagne(self):
-        """Of courant enveloppe projets on the most recent campagne of their projet."""
+    def not_notified(self):
+        """Of courant enveloppe projets not notified yet, whatever their campagne."""
         from gsl.projet.models import EnveloppeProjet
 
-        return self.filter(
-            enveloppe_projet__in=EnveloppeProjet.objects.in_most_recent_campagne()
-        )
+        return self.filter(enveloppe_projet__in=EnveloppeProjet.objects.not_notified())
 
 
 @dataclass(frozen=True)

@@ -210,7 +210,7 @@ def test_import_is_open_while_another_dotation_is_processing(
 
     response = correct_perimetre_client_with_user_logged.post(
         _attach_url(projet),
-        {"key": _parked_pdf(), "document": f"{LETTRE_REFUS_SIGNEE}-{detr.dotation}"},
+        {"key": _parked_pdf(), "document": f"{LETTRE_REFUS_SIGNEE}-{detr.pk}"},
         headers=HTMX,
     )
     assert response.status_code == 200
@@ -411,11 +411,13 @@ def test_attach_imports_the_document(
     enveloppe_projet, correct_perimetre_client_with_user_logged, doc_type
 ):
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
 
     response = correct_perimetre_client_with_user_logged.post(
         _attach_url(projet),
-        {"key": _parked_pdf("test.pdf"), "document": f"{doc_type}-{dotation}"},
+        {
+            "key": _parked_pdf("test.pdf"),
+            "document": f"{doc_type}-{enveloppe_projet.pk}",
+        },
         headers=HTMX,
     )
 
@@ -443,11 +445,13 @@ def test_import_refreshes_the_page_behind_the_modal(
     imported documents table, and the notification step whose "Notifier" button
     a signed lettre unblocks."""
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
 
     response = correct_perimetre_client_with_user_logged.post(
         _attach_url(projet),
-        {"key": _parked_pdf(), "document": f"{LETTRE_ET_ARRETE_SIGNES}-{dotation}"},
+        {
+            "key": _parked_pdf(),
+            "document": f"{LETTRE_ET_ARRETE_SIGNES}-{enveloppe_projet.pk}",
+        },
         headers=HTMX,
     )
 
@@ -466,7 +470,10 @@ def test_attach_logs_a_projet_action(
 
     correct_perimetre_client_with_user_logged.post(
         _attach_url(projet),
-        {"key": _parked_pdf(), "document": f"{LETTRE_ET_ARRETE_SIGNES}-{dotation}"},
+        {
+            "key": _parked_pdf(),
+            "document": f"{LETTRE_ET_ARRETE_SIGNES}-{enveloppe_projet.pk}",
+        },
         headers=HTMX,
     )
 
@@ -483,12 +490,11 @@ def test_attach_refuses_a_type_the_dotation_status_forbids(
     not even offered as a choice for a refused one."""
     enveloppe_projet = refused_enveloppe_projet
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
 
     key = _parked_pdf()
     response = correct_perimetre_client_with_user_logged.post(
         _attach_url(projet),
-        {"key": key, "document": f"{LETTRE_ET_ARRETE_SIGNES}-{dotation}"},
+        {"key": key, "document": f"{LETTRE_ET_ARRETE_SIGNES}-{enveloppe_projet.pk}"},
         headers=HTMX,
     )
 
@@ -504,11 +510,13 @@ def test_attach_imports_a_lettre_refus_signee(
 ):
     enveloppe_projet = refused_enveloppe_projet
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
 
     response = correct_perimetre_client_with_user_logged.post(
         _attach_url(projet),
-        {"key": _parked_pdf(), "document": f"{LETTRE_REFUS_SIGNEE}-{dotation}"},
+        {
+            "key": _parked_pdf(),
+            "document": f"{LETTRE_REFUS_SIGNEE}-{enveloppe_projet.pk}",
+        },
         headers=HTMX,
     )
 
@@ -520,11 +528,13 @@ def test_attach_out_of_perimetre_is_404(
     enveloppe_projet, different_perimetre_client_with_user_logged
 ):
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
 
     response = different_perimetre_client_with_user_logged.post(
         _attach_url(projet),
-        {"key": _parked_pdf(), "document": f"{LETTRE_ET_ARRETE_SIGNES}-{dotation}"},
+        {
+            "key": _parked_pdf(),
+            "document": f"{LETTRE_ET_ARRETE_SIGNES}-{enveloppe_projet.pk}",
+        },
         headers=HTMX,
     )
 

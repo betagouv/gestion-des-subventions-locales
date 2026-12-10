@@ -16,8 +16,8 @@ class ProjetDNActionsMixin:
     """
 
     def notify(self, user: Collegue, motivation: str = "") -> None:
-        """Notifies the decision of its most recent campagne only."""
-        campagne = self.most_recent_campagne
+        """Notifies the decision of all its enveloppe projets not notified yet,
+        whatever their campagne."""
         documents = self.imported_documents
         justificatif_file = None
         if documents:
@@ -35,7 +35,7 @@ class ProjetDNActionsMixin:
             ProjetStatus.ACCEPTED: ds_service.accepter,
             ProjetStatus.REFUSED: ds_service.refuser,
             ProjetStatus.DISMISSED: ds_service.classer_sans_suite,
-        }[self.status_for(campagne)]
+        }[self.status_to_notify]
         with transaction.atomic():
             notify_in_ds(
                 self.dossier_ds,

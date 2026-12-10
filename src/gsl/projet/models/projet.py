@@ -116,11 +116,11 @@ class ProjetQuerySet(models.QuerySet):
         )
 
     def with_programmed_dotation_to_notify(self):
-        """In their most recent campagne."""
+        """A programmed dotation not notified yet, whatever its campagne."""
         return self.filter(
             Exists(
                 EnveloppeProjet.objects.programmees()
-                .in_most_recent_campagne()
+                .not_notified()
                 .filter(projet=OuterRef("pk"))
             )
         )
@@ -300,21 +300,23 @@ class Projet(ProjetDNActionsMixin, BaseModel):
         return Enveloppe.objects.root_for(dotation, self.perimetre, annee)
 
     @property
-    def enveloppe_projets_in_most_recent_campagne(self) -> list[EnveloppeProjet]:
-        """Python side twin of `EnveloppeProjetQuerySet.in_most_recent_campagne`,
-        to benefit from the prefetch."""
-        campagne = self.most_recent_campagne
-        return [
-            ep
-            for ep in self.enveloppeprojet_set.all()
-            if ep.enveloppe.annee == campagne
-        ]
+    def enveloppe_projets_to_notify(self) -> list[EnveloppeProjet]:
+        """Its enveloppe projets not notified yet, whatever their campagne: the ones
+        the next notification is about. Python side twin of
+        `EnveloppeProjetQuerySet.not_notified`, to benefit from the prefetch."""
+        return [ep for ep in self.enveloppeprojet_set.all() if not ep.is_notified]
 
     @property
     def has_programmed_dotation_to_notify(self) -> bool:
         """Python side twin of `ProjetQuerySet.with_programmed_dotation_to_notify`."""
-        return any(
-            ep.is_programmee for ep in self.enveloppe_projets_in_most_recent_campagne
+        return any(ep.is_programmee for ep in self.enveloppe_projets_to_notify)
+
+    @property
+    def status_to_notify(self) -> str | None:
+        """Derived from its enveloppe projets not notified yet, whatever their
+        campagne."""
+        return projet_status_from_dotation_statuses(
+            [ep.status for ep in self.enveloppe_projets_to_notify]
         )
 
     @property
@@ -453,7 +455,7 @@ class Projet(ProjetDNActionsMixin, BaseModel):
             (
                 dp.dotation
                 for dp in sorted(
-                    self.enveloppeprojet_set.all(), key=lambda dp: dp.dotation
+                    self.enveloppe_projets_to_notify, key=lambda dp: dp.dotation
                 )
                 if dp.status == ProjetStatus.PROCESSING
             ),
@@ -469,20 +471,20 @@ class Projet(ProjetDNActionsMixin, BaseModel):
 
     @property
     def generated_documents(self):
-        """Of its courant enveloppe projets of the most recent campagne only."""
+        """Of its courant enveloppe projets not notified yet only."""
         documents = (
             GeneratedDocument.objects.filter(enveloppe_projet__projet=self)
-            .in_most_recent_campagne()
+            .not_notified()
             .select_related(*_GENERATED_DOCUMENT_SELECT_RELATED)
         )
         return sorted(documents, key=_document_display_order)
 
     @property
     def imported_documents(self):
-        """Of its courant enveloppe projets of the most recent campagne only."""
+        """Of its courant enveloppe projets not notified yet only."""
         documents = (
             UploadedDocument.objects.filter(enveloppe_projet__projet=self)
-            .in_most_recent_campagne()
+            .not_notified()
             .select_related(*_UPLOADED_DOCUMENT_SELECT_RELATED)
         )
         return sorted(documents, key=_document_display_order)
@@ -510,6 +512,8 @@ class Projet(ProjetDNActionsMixin, BaseModel):
 # Used to construct file name
 _GENERATED_DOCUMENT_SELECT_RELATED = (
     "enveloppe_projet__projet__dossier_ds__ds_demandeur",
+    # Used for display order
+    "enveloppe_projet__enveloppe",
 )
 
 # Used for dotation column
@@ -519,6 +523,7 @@ _UPLOADED_DOCUMENT_SELECT_RELATED = ("enveloppe_projet__enveloppe",)
 def _document_display_order(document):
     return (
         Dotation.values.index(document.enveloppe_projet.dotation),
+        document.enveloppe_projet.enveloppe.annee,
         list(type(document).Type).index(document.type),
     )
 

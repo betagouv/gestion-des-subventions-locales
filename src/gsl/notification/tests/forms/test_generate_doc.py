@@ -1,4 +1,5 @@
 import pytest
+from django.utils import timezone
 
 from dn.sync.models import Dotation
 from gsl.core.tests.factories import CollegueFactory, PerimetreRegionalFactory
@@ -30,33 +31,33 @@ def test_generate_accepted_dotations_documents_form_only_lists_accepted_dotation
     EnveloppeProjetFactory(
         projet=projet, dotation=Dotation.DSIL, status=ProjetStatus.PROCESSING
     )
-    _make_accepted_enveloppe_projet(Dotation.DETR, projet=projet)
+    detr = _make_accepted_enveloppe_projet(Dotation.DETR, projet=projet)
     user = CollegueFactory()
 
     form = GenerateDotationsDocumentsForm(projet=projet, user=user)
 
-    assert list(form.dotation_fields.keys()) == [Dotation.DETR]
+    assert list(form.enveloppe_projet_fields.keys()) == [detr.pk]
 
 
 @pytest.mark.django_db
 def test_generate_accepted_dotations_documents_form_has_no_detr_field_for_regional_user():
     user = CollegueFactory(perimetre=PerimetreRegionalFactory())
     projet = ProjetFactory()
-    _make_accepted_enveloppe_projet(Dotation.DETR, projet=projet)
-    _make_accepted_enveloppe_projet(Dotation.DSIL, projet=projet)
+    detr = _make_accepted_enveloppe_projet(Dotation.DETR, projet=projet)
+    dsil = _make_accepted_enveloppe_projet(Dotation.DSIL, projet=projet)
 
     data = {
-        f"skip_arrete_{Dotation.DSIL}": "on",
-        f"skip_lettre_{Dotation.DSIL}": "on",
+        f"skip_arrete_{dsil.pk}": "on",
+        f"skip_lettre_{dsil.pk}": "on",
     }
     form = GenerateDotationsDocumentsForm(data, projet=projet, user=user)
 
-    assert form.dotation_fields[Dotation.DETR]["fields"] == {}
-    assert set(form.dotation_fields[Dotation.DSIL]["fields"]) == {
+    assert form.enveloppe_projet_fields[detr.pk]["fields"] == {}
+    assert set(form.enveloppe_projet_fields[dsil.pk]["fields"]) == {
         GeneratedDocument.Type.ARRETE,
         GeneratedDocument.Type.LETTRE,
     }
-    assert f"modele_arrete_{Dotation.DETR}" not in form.fields
+    assert f"modele_arrete_{detr.pk}" not in form.fields
     assert form.is_valid(), form.errors
 
 
@@ -71,8 +72,8 @@ def test_generate_accepted_dotations_documents_form_requires_modele_unless_skipp
     form = GenerateDotationsDocumentsForm({}, projet=projet, user=user)
 
     assert not form.is_valid()
-    assert f"modele_arrete_{Dotation.DETR}" in form.errors
-    assert f"modele_lettre_{Dotation.DETR}" in form.errors
+    assert f"modele_arrete_{enveloppe_projet.pk}" in form.errors
+    assert f"modele_lettre_{enveloppe_projet.pk}" in form.errors
 
 
 @pytest.mark.django_db
@@ -83,15 +84,15 @@ def test_generate_accepted_dotations_documents_form_forces_skip_when_no_modele()
 
     form = GenerateDotationsDocumentsForm({}, projet=projet, user=user)
 
-    fields = form.dotation_fields[Dotation.DETR]["fields"]
+    fields = form.enveloppe_projet_fields[enveloppe_projet.pk]["fields"]
     assert fields[GeneratedDocument.Type.ARRETE]["has_modele"] is False
     assert fields[GeneratedDocument.Type.LETTRE]["has_modele"] is False
-    assert form.fields[f"skip_arrete_{Dotation.DETR}"].disabled
-    assert form.fields[f"skip_lettre_{Dotation.DETR}"].disabled
+    assert form.fields[f"skip_arrete_{enveloppe_projet.pk}"].disabled
+    assert form.fields[f"skip_lettre_{enveloppe_projet.pk}"].disabled
 
     assert form.is_valid(), form.errors
-    assert form.cleaned_data[f"skip_arrete_{Dotation.DETR}"] is True
-    assert form.cleaned_data[f"skip_lettre_{Dotation.DETR}"] is True
+    assert form.cleaned_data[f"skip_arrete_{enveloppe_projet.pk}"] is True
+    assert form.cleaned_data[f"skip_lettre_{enveloppe_projet.pk}"] is True
 
 
 @pytest.mark.django_db
@@ -101,8 +102,8 @@ def test_generate_accepted_dotations_documents_form_skip_does_not_require_modele
     projet = enveloppe_projet.projet
 
     data = {
-        f"skip_arrete_{Dotation.DETR}": "on",
-        f"skip_lettre_{Dotation.DETR}": "on",
+        f"skip_arrete_{enveloppe_projet.pk}": "on",
+        f"skip_lettre_{enveloppe_projet.pk}": "on",
     }
     form = GenerateDotationsDocumentsForm(data, projet=projet, user=user)
 
@@ -122,8 +123,8 @@ def test_generate_accepted_dotations_documents_form_creates_documents():
     )
 
     data = {
-        f"modele_arrete_{Dotation.DETR}": modele_arrete.id,
-        f"modele_lettre_{Dotation.DETR}": modele_lettre.id,
+        f"modele_arrete_{enveloppe_projet.pk}": modele_arrete.id,
+        f"modele_lettre_{enveloppe_projet.pk}": modele_lettre.id,
     }
     form = GenerateDotationsDocumentsForm(data, projet=projet, user=user)
     assert form.is_valid(), form.errors
@@ -147,8 +148,8 @@ def test_generate_accepted_dotations_documents_form_skip_prevents_creation():
     )
 
     data = {
-        f"modele_arrete_{Dotation.DETR}": modele_arrete.id,
-        f"skip_lettre_{Dotation.DETR}": "on",
+        f"modele_arrete_{enveloppe_projet.pk}": modele_arrete.id,
+        f"skip_lettre_{enveloppe_projet.pk}": "on",
     }
     form = GenerateDotationsDocumentsForm(data, projet=projet, user=user)
     assert form.is_valid(), form.errors
@@ -172,8 +173,8 @@ def test_generate_accepted_dotations_documents_form_overwrites_existing_document
     )
 
     data = {
-        f"modele_arrete_{Dotation.DETR}": new_modele.id,
-        f"modele_lettre_{Dotation.DETR}": modele_lettre.id,
+        f"modele_arrete_{enveloppe_projet.pk}": new_modele.id,
+        f"modele_lettre_{enveloppe_projet.pk}": modele_lettre.id,
     }
     form = GenerateDotationsDocumentsForm(data, projet=projet, user=user)
     assert form.is_valid(), form.errors
@@ -200,8 +201,8 @@ def test_generate_accepted_dotations_documents_form_hide_qr_code_propagates():
     )
 
     data = {
-        f"modele_arrete_{Dotation.DETR}": modele_arrete.id,
-        f"modele_lettre_{Dotation.DETR}": modele_lettre.id,
+        f"modele_arrete_{enveloppe_projet.pk}": modele_arrete.id,
+        f"modele_lettre_{enveloppe_projet.pk}": modele_lettre.id,
         "hide_qr_code": "on",
     }
     form = GenerateDotationsDocumentsForm(data, projet=projet, user=user)
@@ -214,44 +215,62 @@ def test_generate_accepted_dotations_documents_form_hide_qr_code_propagates():
 
 
 @pytest.mark.django_db
-def test_generate_dotations_documents_form_only_lists_the_most_recent_campagne():
+def test_generate_dotations_documents_form_lists_every_campagne_not_notified():
     projet = ProjetFactory()
     EnveloppeProjetFactory(
         projet=projet,
         status=ProjetStatus.ACCEPTED,
         enveloppe=DetrEnveloppeFactory(perimetre=projet.perimetre, annee=2026),
+        notified_at=timezone.now(),
     )
-    recent = EnveloppeProjetFactory(
+    dsil_2026 = EnveloppeProjetFactory(
         projet=projet,
         status=ProjetStatus.ACCEPTED,
-        enveloppe=DsilEnveloppeFactory(perimetre=projet.perimetre, annee=2027),
+        enveloppe=DsilEnveloppeFactory(perimetre=projet.perimetre, annee=2026),
+    )
+    detr_2027 = EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.REFUSED,
+        enveloppe=DetrEnveloppeFactory(perimetre=projet.perimetre, annee=2027),
     )
 
     form = GenerateDotationsDocumentsForm(projet=projet, user=CollegueFactory())
 
-    assert list(form.dotation_fields.keys()) == [Dotation.DSIL]
-    assert form.dotation_fields[Dotation.DSIL]["enveloppe_projet"] == recent
+    assert form.treated_enveloppe_projets == [detr_2027, dsil_2026]
+    assert list(form.enveloppe_projet_fields) == [detr_2027.pk, dsil_2026.pk]
 
 
 @pytest.mark.django_db
-def test_generate_dotations_documents_form_keeps_the_most_recent_of_a_dotation():
+def test_generate_dotations_documents_form_has_distinct_fields_per_campagne():
+    user = CollegueFactory()
     projet = ProjetFactory()
-    recent = EnveloppeProjetFactory(
+    detr_2026 = EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.ACCEPTED,
+        enveloppe=DetrEnveloppeFactory(perimetre=projet.perimetre, annee=2026),
+    )
+    detr_2027 = EnveloppeProjetFactory(
         projet=projet,
         status=ProjetStatus.ACCEPTED,
         enveloppe=DetrEnveloppeFactory(perimetre=projet.perimetre, annee=2027),
     )
-    # Created last, the closed one would be the one kept by the dotation key.
-    EnveloppeProjetFactory(
-        projet=projet,
-        status=ProjetStatus.ACCEPTED,
-        enveloppe=DetrEnveloppeFactory(perimetre=projet.perimetre, annee=2026),
+    modele_arrete = ModeleArreteFactory(
+        dotation=Dotation.DETR, perimetre=user.perimetre
     )
+    ModeleLettreNotificationFactory(dotation=Dotation.DETR, perimetre=user.perimetre)
 
-    form = GenerateDotationsDocumentsForm(projet=projet, user=CollegueFactory())
+    data = {
+        f"modele_arrete_{detr_2026.pk}": modele_arrete.id,
+        f"skip_lettre_{detr_2026.pk}": "on",
+        f"skip_arrete_{detr_2027.pk}": "on",
+        f"skip_lettre_{detr_2027.pk}": "on",
+    }
+    form = GenerateDotationsDocumentsForm(data, projet=projet, user=user)
+    assert form.is_valid(), form.errors
+    form.save()
 
-    assert form.treated_enveloppe_projets == [recent]
-    assert form.dotation_fields[Dotation.DETR]["enveloppe_projet"] == recent
+    assert detr_2026.generated_document(GeneratedDocument.Type.ARRETE)
+    assert not detr_2027.generated_documents.exists()
 
 
 @pytest.mark.django_db
@@ -262,14 +281,12 @@ def test_generate_dotations_documents_form_ignores_non_courant_enveloppe_projets
         status=ProjetStatus.ACCEPTED,
         enveloppe=DetrEnveloppeFactory(perimetre=projet.perimetre, annee=2026),
     )
-    # Created last, a superseded one would be the one kept by the dotation key.
     EnveloppeProjetFactory(
         projet=projet,
         status=ProjetStatus.ACCEPTED,
         enveloppe=courant.enveloppe,
         is_courant=False,
     )
-    # On a later campagne, a superseded one must not hide the courant campagne.
     EnveloppeProjetFactory(
         projet=projet,
         status=ProjetStatus.ACCEPTED,
@@ -280,5 +297,4 @@ def test_generate_dotations_documents_form_ignores_non_courant_enveloppe_projets
     form = GenerateDotationsDocumentsForm(projet=projet, user=CollegueFactory())
 
     assert form.treated_enveloppe_projets == [courant]
-    assert list(form.dotation_fields.keys()) == [Dotation.DETR]
-    assert form.dotation_fields[Dotation.DETR]["enveloppe_projet"] == courant
+    assert list(form.enveloppe_projet_fields) == [courant.pk]
