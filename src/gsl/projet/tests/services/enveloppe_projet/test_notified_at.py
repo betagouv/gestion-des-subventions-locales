@@ -269,3 +269,79 @@ def test_the_dn_annotations_leave_the_closed_one_of_the_same_dotation(perimetre)
     recent.refresh_from_db()
     assert recent.assiette == 50_000
     assert recent.ej == "EJ-2027"
+
+
+# Notified on several campagnes at once ==============================================
+
+
+def _projet_with_detr_2026_notified_dsil_2026_accepted_and_detr_2027_refused(
+    perimetre,
+):
+    """DN accepted the dossier with the annotations of the accepted dotations, all
+    campagnes together."""
+    date_traitement = datetime(2027, 3, 15, tzinfo=UTC)
+    projet = _projet(
+        perimetre,
+        ds_state=Dossier.State.ACCEPTE,
+        ds_date_traitement=date_traitement,
+        annotations_dotation="DETR et DSIL",
+        annotations_montant_accorde_detr=10_000,
+        annotations_montant_accorde_dsil=20_000,
+    )
+    detr_2026 = EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.ACCEPTED,
+        enveloppe=DetrEnveloppeFactory(perimetre=perimetre, annee=2026),
+        notified_at=DATE_NOTIFICATION_PRECEDENTE,
+    )
+    dsil_2026 = EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.ACCEPTED,
+        enveloppe=DsilEnveloppeFactory(perimetre=perimetre, annee=2026),
+    )
+    detr_2027 = EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.REFUSED,
+        enveloppe=DetrEnveloppeFactory(perimetre=perimetre, annee=2027),
+    )
+    DsilEnveloppeFactory(perimetre=perimetre, annee=2027)
+    return projet, date_traitement, detr_2026, dsil_2026, detr_2027
+
+
+def test_a_treated_dossier_notifies_the_ones_not_notified_on_every_campagne(
+    perimetre,
+):
+    projet, date_traitement, detr_2026, dsil_2026, detr_2027 = (
+        _projet_with_detr_2026_notified_dsil_2026_accepted_and_detr_2027_refused(
+            perimetre
+        )
+    )
+
+    synchroniser(projet)
+
+    for enveloppe_projet in (detr_2026, dsil_2026, detr_2027):
+        enveloppe_projet.refresh_from_db()
+    assert detr_2026.notified_at == DATE_NOTIFICATION_PRECEDENTE
+    assert dsil_2026.notified_at == date_traitement
+    assert detr_2027.notified_at == date_traitement
+
+
+def test_an_accepted_dossier_does_not_bring_a_dotation_accepted_on_another_campagne(
+    perimetre,
+):
+    projet, _, detr_2026, dsil_2026, detr_2027 = (
+        _projet_with_detr_2026_notified_dsil_2026_accepted_and_detr_2027_refused(
+            perimetre
+        )
+    )
+
+    synchroniser(projet)
+
+    assert set(EnveloppeProjet.objects.filter(projet=projet)) == {
+        detr_2026,
+        dsil_2026,
+        detr_2027,
+    }
+    detr_2027.refresh_from_db()
+    assert detr_2027.status == ProjetStatus.REFUSED
+    assert detr_2027.montant is None
