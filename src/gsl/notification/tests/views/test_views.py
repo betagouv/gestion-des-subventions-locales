@@ -160,7 +160,7 @@ def test_get_documents_renders_the_table_of_existing_documents(
     assert arrete.name in content
     assert (
         f"/notification/{enveloppe_projet.projet_id}/modifier-document/"
-        f"{enveloppe_projet.dotation}/{ARRETE}" in content
+        f"{enveloppe_projet.pk}/{ARRETE}" in content
     )
 
 
@@ -176,8 +176,8 @@ def test_get_documents_only_shows_the_most_recent_campagne(projet_on_two_campagn
     assert response.status_code == 200
     content = response.content.decode()
     modifier_document = f"/notification/{projet.id}/modifier-document"
-    assert f"{modifier_document}/{recent.dotation}/{ARRETE}" in content
-    assert f"{modifier_document}/{closed.dotation}/{ARRETE}" not in content
+    assert f"{modifier_document}/{recent.pk}/{ARRETE}" in content
+    assert f"{modifier_document}/{closed.pk}/{ARRETE}" not in content
     assert recent.uploaded_documents.get().get_view_url() in content
     assert closed.uploaded_documents.get().get_view_url() not in content
     assert f'name="skip_arrete_{recent.dotation}"' in content
@@ -463,7 +463,7 @@ def test_get_select_modele_gives_correct_perimetre_and_dotation_modele(
         "notification:select-modele",
         kwargs={
             "projet_id": enveloppe_projet.projet.id,
-            "dotation": enveloppe_projet.dotation,
+            "enveloppe_projet_id": enveloppe_projet.pk,
             "document_type": document_type,
         },
     )
@@ -472,17 +472,16 @@ def test_get_select_modele_gives_correct_perimetre_and_dotation_modele(
         detr_modele_dep_1
     ], "Seul le modèle avec le bon périmètre doit être proposé"
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
     assert (
         url
-        == f"/notification/{projet.id}/selection-d-un-modele/{dotation}/{document_type}"
+        == f"/notification/{projet.id}/selection-d-un-modele/{enveloppe_projet.pk}/{document_type}"
     )
 
     response = client.post(url, {"modele": detr_modele_dep_1.id})
     assert response.status_code == 302
     assert (
         response["Location"]
-        == f"/notification/{projet.id}/modifier-document/{dotation}/{document_type}?modele_id={detr_modele_dep_1.id}"
+        == f"/notification/{projet.id}/modifier-document/{enveloppe_projet.pk}/{document_type}?modele_id={detr_modele_dep_1.id}"
     )
 
 
@@ -519,17 +518,17 @@ def test_modify_arrete_url_with_not_correct_perimetre(
     else:
         assert not enveloppe_projet.generated_documents.exists()
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
     url = reverse(
         "notification:modifier-document",
         kwargs={
             "projet_id": projet.id,
-            "dotation": dotation,
+            "enveloppe_projet_id": enveloppe_projet.pk,
             "document_type": document_type,
         },
     )
     assert (
-        url == f"/notification/{projet.id}/modifier-document/{dotation}/{document_type}"
+        url
+        == f"/notification/{projet.id}/modifier-document/{enveloppe_projet.pk}/{document_type}"
     )
     response = different_perimetre_client_with_user_logged.get(url)
     assert response.status_code == 404
@@ -544,19 +543,81 @@ def test_modify_document_url_without_arrete(
     enveloppe_projet, correct_perimetre_client_with_user_logged, document_type
 ):
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
     url = reverse(
         "notification:modifier-document",
         kwargs={
             "projet_id": projet.id,
-            "dotation": dotation,
+            "enveloppe_projet_id": enveloppe_projet.pk,
             "document_type": document_type,
         },
     )
     assert (
-        url == f"/notification/{projet.id}/modifier-document/{dotation}/{document_type}"
+        url
+        == f"/notification/{projet.id}/modifier-document/{enveloppe_projet.pk}/{document_type}"
     )
     response = correct_perimetre_client_with_user_logged.get(url)
+    assert response.status_code == 404
+
+
+######### With the same dotation on two campagnes
+
+
+def test_modify_document_url_targets_the_enveloppe_projet_of_its_campagne():
+    """DETR on 2026 and on 2027: the dotation alone cannot tell them apart."""
+    perimetre = PerimetreDepartementalFactory()
+    detr_2026 = EnveloppeProjetFactory(
+        projet__dossier_ds__perimetre=perimetre,
+        status=ProjetStatus.ACCEPTED,
+        enveloppe=DetrEnveloppeFactory(perimetre=perimetre, annee=2026),
+    )
+    projet = detr_2026.projet
+    detr_2027 = EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.ACCEPTED,
+        enveloppe=DetrEnveloppeFactory(perimetre=perimetre, annee=2027),
+    )
+    ArreteFactory(enveloppe_projet=detr_2026, content="<p>Arrêté 2026</p>")
+    ArreteFactory(enveloppe_projet=detr_2027, content="<p>Arrêté 2027</p>")
+    client = ClientWithLoggedUserFactory(CollegueFactory(perimetre=perimetre))
+
+    for enveloppe_projet, content in (
+        (detr_2026, "<p>Arrêté 2026</p>"),
+        (detr_2027, "<p>Arrêté 2027</p>"),
+    ):
+        response = client.get(
+            reverse(
+                "notification:modifier-document",
+                kwargs={
+                    "projet_id": projet.id,
+                    "enveloppe_projet_id": enveloppe_projet.pk,
+                    "document_type": ARRETE,
+                },
+            )
+        )
+        assert response.status_code == 200
+        assert response.context["arrete_initial_content"] == content
+
+
+def test_modify_document_url_of_another_projet_is_404(
+    enveloppe_projet, correct_perimetre_client_with_user_logged
+):
+    ArreteFactory(enveloppe_projet=enveloppe_projet)
+    other = EnveloppeProjetFactory(
+        projet__dossier_ds__perimetre=enveloppe_projet.projet.perimetre,
+        status=ProjetStatus.ACCEPTED,
+    )
+
+    response = correct_perimetre_client_with_user_logged.get(
+        reverse(
+            "notification:modifier-document",
+            kwargs={
+                "projet_id": other.projet_id,
+                "enveloppe_projet_id": enveloppe_projet.pk,
+                "document_type": ARRETE,
+            },
+        )
+    )
+
     assert response.status_code == 404
 
 
@@ -578,17 +639,17 @@ def test_modify_arrete_url_with_arrete(
         content="<p>Contenu de l’arrêté</p>",
     )
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
     url = reverse(
         "notification:modifier-document",
         kwargs={
             "projet_id": projet.id,
-            "dotation": dotation,
+            "enveloppe_projet_id": enveloppe_projet.pk,
             "document_type": document_type,
         },
     )
     assert (
-        url == f"/notification/{projet.id}/modifier-document/{dotation}/{document_type}"
+        url
+        == f"/notification/{projet.id}/modifier-document/{enveloppe_projet.pk}/{document_type}"
     )
     response = correct_perimetre_client_with_user_logged.get(url)
     assert response.status_code == 200
@@ -634,18 +695,18 @@ def test_modify_arrete_url_with_document_and_with_correct_modele_id(
         content="<p>Contenu de l'arrêté</p>",
     )
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
     url = reverse(
         "notification:modifier-document",
         kwargs={
             "projet_id": projet.id,
-            "dotation": dotation,
+            "enveloppe_projet_id": enveloppe_projet.pk,
             "document_type": document_type,
         },
     )
     data = {"modele_id": modele.id}
     assert (
-        url == f"/notification/{projet.id}/modifier-document/{dotation}/{document_type}"
+        url
+        == f"/notification/{projet.id}/modifier-document/{enveloppe_projet.pk}/{document_type}"
     )
     response = correct_perimetre_client_with_user_logged.get(url, data=data)
     assert response.status_code == 200
@@ -688,18 +749,18 @@ def test_modify_arrete_url_with_document_and_with_wrong_modele_id(
         content="<p>Contenu de l’arrêté</p>",
     )
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
     url = reverse(
         "notification:modifier-document",
         kwargs={
             "projet_id": projet.id,
-            "dotation": dotation,
+            "enveloppe_projet_id": enveloppe_projet.pk,
             "document_type": document_type,
         },
     )
     data = {"modele_id": modele.id}
     assert (
-        url == f"/notification/{projet.id}/modifier-document/{dotation}/{document_type}"
+        url
+        == f"/notification/{projet.id}/modifier-document/{enveloppe_projet.pk}/{document_type}"
     )
     response = correct_perimetre_client_with_user_logged.get(url, data=data)
     assert response.status_code == 404
@@ -717,12 +778,11 @@ def test_change_document_view_valid_but_with_wrong_perimetre(
 ):
     assert not enveloppe_projet.generated_documents.exists()
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
     url = reverse(
         "notification:modifier-document",
         kwargs={
             "projet_id": projet.id,
-            "dotation": dotation,
+            "enveloppe_projet_id": enveloppe_projet.pk,
             "document_type": document_type,
         },
     )
@@ -757,12 +817,11 @@ def test_change_document_view_valid_with_existing_document(
     )
     new_modele = modele_factory(dotation=enveloppe_projet.dotation)
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
     url = reverse(
         "notification:modifier-document",
         kwargs={
             "projet_id": projet.id,
-            "dotation": dotation,
+            "enveloppe_projet_id": enveloppe_projet.pk,
             "document_type": document_type,
         },
     )
@@ -809,7 +868,7 @@ def test_change_document_view_keeps_with_qr_code(
         "notification:modifier-document",
         kwargs={
             "projet_id": enveloppe_projet.projet_id,
-            "dotation": enveloppe_projet.dotation,
+            "enveloppe_projet_id": enveloppe_projet.pk,
             "document_type": ARRETE,
         },
     )
@@ -848,12 +907,11 @@ def test_change_document_view_invalid(
     )
 
     projet = enveloppe_projet.projet
-    dotation = enveloppe_projet.dotation
     url = reverse(
         "notification:modifier-document",
         kwargs={
             "projet_id": projet.id,
-            "dotation": dotation,
+            "enveloppe_projet_id": enveloppe_projet.pk,
             "document_type": document_type,
         },
     )

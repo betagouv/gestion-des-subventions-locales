@@ -50,8 +50,8 @@ class SelectModeleView(FormView):
             EnveloppeProjet.objects.programmees()
             .active()
             .visible_to_user(request.user)
-            .for_dotation(kwargs["dotation"]),
-            projet_id=kwargs["projet_id"],
+            .filter(projet_id=kwargs["projet_id"]),
+            pk=kwargs["enveloppe_projet_id"],
         )
 
     def get_form_kwargs(self):
@@ -72,7 +72,7 @@ class SelectModeleView(FormView):
                 "notification:modifier-document",
                 kwargs={
                     "projet_id": self.kwargs["projet_id"],
-                    "dotation": self.kwargs["dotation"],
+                    "enveloppe_projet_id": self.kwargs["enveloppe_projet_id"],
                     "document_type": self.document_type,
                 },
                 query={"modele_id": form.cleaned_data["modele"].id},
@@ -114,8 +114,8 @@ class ChangeDocumentView(UpdateView):
             EnveloppeProjet.objects.programmees()
             .active()
             .visible_to_user(self.request.user)
-            .for_dotation(self.kwargs["dotation"]),
-            projet_id=self.kwargs["projet_id"],
+            .filter(projet_id=self.kwargs["projet_id"]),
+            pk=self.kwargs["enveloppe_projet_id"],
         )
         document = self.enveloppe_projet.generated_document(self.document_type)
         if document is None:

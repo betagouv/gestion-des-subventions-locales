@@ -46,12 +46,12 @@ urlpatterns = [
     ),
     # Generated files
     path(
-        "<int:projet_id>/selection-d-un-modele/<str:dotation>/<generated_document_type:document_type>",
+        "<int:projet_id>/selection-d-un-modele/<int:enveloppe_projet_id>/<generated_document_type:document_type>",
         SelectModeleView.as_view(),
         name="select-modele",
     ),
     path(
-        "<int:projet_id>/modifier-document/<str:dotation>/<generated_document_type:document_type>",
+        "<int:projet_id>/modifier-document/<int:enveloppe_projet_id>/<generated_document_type:document_type>",
         ChangeDocumentView.as_view(),
         name="modifier-document",
     ),
