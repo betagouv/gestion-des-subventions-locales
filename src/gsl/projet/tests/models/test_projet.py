@@ -297,47 +297,47 @@ def test_to_notify_with_double_dotation_partial_programmation():
     assert projet not in Projet.objects.to_notify()
 
 
-def test_with_at_least_one_treated_dotation():
+def test_with_programmed_dotation_to_notify():
     """Project with at least one accepted programmation should be included."""
     projet = ProjetFactory()
     EnveloppeProjetFactory(
         projet=projet, dotation=Dotation.DETR, status=ProjetStatus.ACCEPTED
     )
-    assert Projet.objects.with_at_least_one_treated_dotation().count() == 1
-    assert projet in Projet.objects.with_at_least_one_treated_dotation()
+    assert Projet.objects.with_programmed_dotation_to_notify().count() == 1
+    assert projet in Projet.objects.with_programmed_dotation_to_notify()
 
 
-def test_with_at_least_one_treated_dotation_without_programmation():
+def test_with_programmed_dotation_to_notify_without_programmation():
     """Project without programmation should not be included."""
     projet = ProjetFactory()
     EnveloppeProjetFactory(
         projet=projet, dotation=Dotation.DETR, status=ProjetStatus.PROCESSING
     )
-    assert Projet.objects.with_at_least_one_treated_dotation().count() == 0
-    assert projet not in Projet.objects.with_at_least_one_treated_dotation()
+    assert Projet.objects.with_programmed_dotation_to_notify().count() == 0
+    assert projet not in Projet.objects.with_programmed_dotation_to_notify()
 
 
-def test_with_at_least_one_treated_dotation_with_refused_status():
+def test_with_programmed_dotation_to_notify_with_refused_status():
     """Project with a refused programmation should be included."""
     projet = ProjetFactory()
     EnveloppeProjetFactory(
         projet=projet, dotation=Dotation.DETR, status=ProjetStatus.REFUSED
     )
-    assert Projet.objects.with_at_least_one_treated_dotation().count() == 1
-    assert projet in Projet.objects.with_at_least_one_treated_dotation()
+    assert Projet.objects.with_programmed_dotation_to_notify().count() == 1
+    assert projet in Projet.objects.with_programmed_dotation_to_notify()
 
 
-def test_with_at_least_one_treated_dotation_with_dismissed_status():
+def test_with_programmed_dotation_to_notify_with_dismissed_status():
     """Project with a dismissed programmation should be included."""
     projet = ProjetFactory()
     EnveloppeProjetFactory(
         projet=projet, dotation=Dotation.DETR, status=ProjetStatus.DISMISSED
     )
-    assert Projet.objects.with_at_least_one_treated_dotation().count() == 1
-    assert projet in Projet.objects.with_at_least_one_treated_dotation()
+    assert Projet.objects.with_programmed_dotation_to_notify().count() == 1
+    assert projet in Projet.objects.with_programmed_dotation_to_notify()
 
 
-def test_with_at_least_one_treated_dotation_when_projet_has_two_accepted_programmations():
+def test_with_programmed_dotation_to_notify_when_projet_has_two_accepted_programmations():
     """Project with two accepted programmations should be included once."""
     projet = ProjetFactory()
     EnveloppeProjetFactory(
@@ -346,11 +346,11 @@ def test_with_at_least_one_treated_dotation_when_projet_has_two_accepted_program
     EnveloppeProjetFactory(
         projet=projet, dotation=Dotation.DSIL, status=ProjetStatus.ACCEPTED
     )
-    assert Projet.objects.with_at_least_one_treated_dotation().count() == 1
-    assert projet in Projet.objects.with_at_least_one_treated_dotation()
+    assert Projet.objects.with_programmed_dotation_to_notify().count() == 1
+    assert projet in Projet.objects.with_programmed_dotation_to_notify()
 
 
-def test_with_at_least_one_treated_dotation_with_one_accepted_one_refused():
+def test_with_programmed_dotation_to_notify_with_one_accepted_one_refused():
     """Project with one accepted and one refused programmation should be included."""
     projet = ProjetFactory()
     EnveloppeProjetFactory(
@@ -359,12 +359,12 @@ def test_with_at_least_one_treated_dotation_with_one_accepted_one_refused():
     EnveloppeProjetFactory(
         projet=projet, dotation=Dotation.DSIL, status=ProjetStatus.REFUSED
     )
-    assert Projet.objects.with_at_least_one_treated_dotation().count() == 1
-    assert projet in Projet.objects.with_at_least_one_treated_dotation()
+    assert Projet.objects.with_programmed_dotation_to_notify().count() == 1
+    assert projet in Projet.objects.with_programmed_dotation_to_notify()
 
 
-def test_with_at_least_one_treated_dotation_for_user():
-    """Test with_at_least_one_treated_dotation combined with for_user filter."""
+def test_with_programmed_dotation_to_notify_for_user():
+    """Test with_programmed_dotation_to_notify combined with for_user filter."""
     perimetre = PerimetreDepartementalFactory()
     user = CollegueFactory(perimetre=perimetre)
     projet = ProjetFactory(dossier_ds__perimetre=perimetre)
@@ -380,12 +380,12 @@ def test_with_at_least_one_treated_dotation_for_user():
     )
 
     assert (
-        Projet.objects.for_user(user).with_at_least_one_treated_dotation().count() == 1
+        Projet.objects.for_user(user).with_programmed_dotation_to_notify().count() == 1
     )
-    assert projet in Projet.objects.for_user(user).with_at_least_one_treated_dotation()
+    assert projet in Projet.objects.for_user(user).with_programmed_dotation_to_notify()
     assert (
         projet_not_in_perimeter
-        not in Projet.objects.for_user(user).with_at_least_one_treated_dotation()
+        not in Projet.objects.for_user(user).with_programmed_dotation_to_notify()
     )
 
 

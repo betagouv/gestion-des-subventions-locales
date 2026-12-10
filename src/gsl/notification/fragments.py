@@ -80,7 +80,7 @@ class GenerateDocumentsFragment(BaseProjetFragment):
         return (
             Projet.objects.active()
             .for_user(request.user)
-            .with_at_least_one_treated_dotation()
+            .with_programmed_dotation_to_notify()
             .not_totally_notified()
         )
 

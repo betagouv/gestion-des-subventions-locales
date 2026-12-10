@@ -115,7 +115,7 @@ class ProjetQuerySet(models.QuerySet):
             )
         )
 
-    def with_at_least_one_treated_dotation(self):
+    def with_programmed_dotation_to_notify(self):
         """In their most recent campagne."""
         return self.filter(
             Exists(
@@ -311,8 +311,8 @@ class Projet(ProjetDNActionsMixin, BaseModel):
         ]
 
     @property
-    def has_programmed_dotation_in_most_recent_campagne(self) -> bool:
-        """Python side twin of `ProjetQuerySet.with_at_least_one_treated_dotation`."""
+    def has_programmed_dotation_to_notify(self) -> bool:
+        """Python side twin of `ProjetQuerySet.with_programmed_dotation_to_notify`."""
         return any(
             ep.is_programmee for ep in self.enveloppe_projets_in_most_recent_campagne
         )

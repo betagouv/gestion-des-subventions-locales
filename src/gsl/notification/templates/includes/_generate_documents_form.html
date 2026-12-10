@@ -1,7 +1,7 @@
 {% load ui_tags %}
 <div id="generate-documents-block"
      {% if oob %}hx-swap-oob="true"{% endif %}>
-    {% if not projet.has_programmed_dotation_in_most_recent_campagne %}
+    {% if not projet.has_programmed_dotation_to_notify %}
         <p class="fr-text-default--info">
             Aucune dotation n’est programmée sur la campagne {{ projet.most_recent_campagne }}&nbsp;: il n’y a pas de document à générer.
         </p>
