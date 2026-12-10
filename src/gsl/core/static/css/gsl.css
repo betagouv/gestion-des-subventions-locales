@@ -315,6 +315,40 @@ ul.no-list-style li {
     z-index: 11;
 }
 
+/* Horizontal scrollbar pinned under the sticky header (see sticky_table_headers.js).
+   Custom track + thumb so it never fades out like macOS overlay scrollbars. */
+.gsl-table-sticky-scrollbar {
+    position: fixed;
+    z-index: 11;
+    height: 12px;
+    padding: 2px 0;
+    background-color: var(--background-contrast-grey);
+    box-shadow: 0 2px 4px rgb(0 0 0 / 8%);
+    cursor: pointer;
+    user-select: none;
+    touch-action: none;
+}
+
+.gsl-table-sticky-scrollbar[hidden] {
+    display: none;
+}
+
+.gsl-table-sticky-scrollbar__thumb {
+    height: 100%;
+    border-radius: 4px;
+    background-color: var(--border-default-grey);
+    cursor: grab;
+}
+
+.gsl-table-sticky-scrollbar__thumb:hover,
+.gsl-table-sticky-scrollbar__thumb:active {
+    background-color: var(--border-plain-grey);
+}
+
+.gsl-table-sticky-scrollbar__thumb:active {
+    cursor: grabbing;
+}
+
 /* Sticky columns */
 .gsl-projet-table__sticky-left-1,
 .gsl-projet-table__sticky-left-2,
