@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% load static gsl_filters dsfr_tags custom_pluralize %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static "css/projet_list.css" %}">
+    <link rel="stylesheet" href="{% static "css/dossier_sans_piece.css" %}">
+{% endblock extra_css %}
+
+{% block content %}
+    <div class="fr-mb-4w">
+        <a href="{% url "projet:list" campagne=campagne %}"
+           class="fr-btn fr-btn--icon-left fr-icon-arrow-left-s-line fr-btn--tertiary">
+            Retour à la liste des projets
+        </a>
+    </div>
+
+    <h1>Projets à compléter</h1>
+
+    <section id="sans-pieces" class="fr-mb-6w">
+        <h2>Projets renouvelés sans mise à jour des pièces à renseigner</h2>
+        <p class="fr-mb-0">
+            Ces projets ont été renouvelés sans mise à jour des pièces du dossier. Veuillez renseigner leurs informations (dispositif sollicité, coût total, montant sollicité…).
+        </p>
+        <p class="fr-mb-0 fr-mt-1w">{{ sans_pieces_projets|length }} projet{{ sans_pieces_projets|length|custom_pluralize }}</p>
+
+        <div class="fr-table fr-table--multiline fr-table--xs fr-table--no-caption">
+            <div class="fr-table__wrapper">
+                <div class="fr-table__container">
+                    <div class="fr-table__content">
+                        <table>
+                            <caption>Liste des projets renouvelés sans mise à jour des pièces à renseigner</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Date de dépôt</th>
+                                    <th scope="col">Intitulé du projet</th>
+                                    <th scope="col">N° D.N.</th>
+                                    <th scope="col">Demandeur</th>
+                                    <th scope="col">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for projet in sans_pieces_projets %}
+                                    <tr>
+                                        <td>{{ projet.dossier_ds.ds_date_depot|date:"d/m/Y" }}</td>
+                                        <td>
+                                            <a class="fr-link"
+                                               href="{{ projet.get_absolute_url }}"
+                                               title="{{ projet.dossier_ds.projet_intitule }}">
+                                                {{ projet.dossier_ds.projet_intitule }}
+                                            </a>
+                                        </td>
+                                        <td>{{ projet.dossier_ds.ds_number }}</td>
+                                        <td>{{ projet.dossier_ds.ds_demandeur.raison_sociale|format_demandeur_nom }}</td>
+                                        <td>
+                                            {# Swapped on first click for a button that simply opens the modal (see dossier_sans_piece_modal.html). #}
+                                            <button type="button"
+                                                    class="fr-btn fr-btn--secondary fr-btn--icon-right fr-icon-edit-line"
+                                                    hx-get="{% url 'gsl_demarches_simplifiees:dossier-sans-piece-update' projet.dossier_ds.pk %}"
+                                                    hx-target="this"
+                                                    hx-swap="outerHTML">
+                                                Renseigner les informations<span class="fr-sr-only"> du projet {{ projet.dossier_ds.projet_intitule }}</span>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                {% empty %}
+                                    <tr>
+                                        <td colspan="5">Aucun projet à renseigner.</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="annotations-manquantes">
+        <h2>Projets avec annotations manquantes</h2>
+        <p class="fr-mb-0">
+            Ces projets sont acceptés sur Démarche Numérique mais les annotations sont manquantes. Veuillez les renseigner sur DN.
+            <br>
+            Annotations possiblement manquantes :
+        </p>
+        <ul class="fr-mb-4w">
+            <li>Aucune dotation n'est cochée</li>
+            <li>Une dotation est cochée mais l'assiette, le montant et/ou le numéro d'EJ associés sont manquants</li>
+        </ul>
+        <p class="fr-mb-0 fr-mt-1w">{{ page_obj.paginator.count }} projet{{ page_obj.paginator.count|custom_pluralize }}</p>
+
+        <div class="fr-table fr-table--multiline fr-table--xs fr-table--no-caption">
+            <div class="fr-table__wrapper">
+                <div class="fr-table__container">
+                    <div class="fr-table__content">
+                        <table>
+                            <caption>Liste des projets avec annotations manquantes</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Date de dépôt</th>
+                                    <th scope="col">Intitulé du projet</th>
+                                    <th scope="col">N° D.N.</th>
+                                    <th scope="col">Demandeur</th>
+                                    <th scope="col">Détails</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for projet in object_list %}
+                                    <tr>
+                                        <td>{{ projet.dossier_ds.ds_date_depot|date:"d/m/Y" }}</td>
+                                        <td>
+                                            <a class="fr-link"
+                                               href="{{ projet.get_absolute_url }}"
+                                               title="{{ projet.dossier_ds.projet_intitule }}">
+                                                {{ projet.dossier_ds.projet_intitule }}
+                                            </a>
+                                        </td>
+                                        <td>
+                                            <a href="{{ projet.dossier_ds.url_on_ds }}/annotations-privees"
+                                               target="_blank"
+                                               rel="noreferrer noopener"
+                                               class="fr-link fr-link--icon-right fr-icon-external-link-line"
+                                               title="Modifier les annotations sur Démarche Numérique - nouvelle fenêtre">
+                                                {{ projet.dossier_ds.ds_number }}
+                                                <span class="fr-sr-only">(nouvelle fenêtre)</span>
+                                            </a>
+                                        </td>
+                                        <td>{{ projet.dossier_ds.ds_demandeur.raison_sociale|format_demandeur_nom }}</td>
+                                        <td>
+                                            {% for detail in projet.dossier_ds.missing_annotations_details %}
+                                                <span>{{ detail }}</span>
+                                                <br>
+                                            {% endfor %}
+                                        </td>
+                                    </tr>
+                                {% empty %}
+                                    <tr>
+                                        <td colspan="5">Aucun projet avec annotations manquantes.</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="fr-table__footer">
+                <div class="fr-table__footer--middle">{% dsfr_pagination page_obj %}</div>
+            </div>
+        </div>
+    </section>
+{% endblock content %}

@@ -55,7 +55,7 @@ from .forms import (
     ProjetNoteForm,
 )
 from .models import EnveloppeProjet, Projet, ProjetNote
-from .table_columns import PROJET_TABLE_COLUMNS, SANS_PIECES_SKIP_KEYS
+from .table_columns import PROJET_TABLE_COLUMNS
 from .utils.django_filters_custom_widget import CustomSelectWidget
 from .utils.projet_filters import (
     ORDERING_MAP,
@@ -587,11 +587,16 @@ class ProjetListView(FilterSkiplinksMixin, FilterView, ListView):
         context["enveloppes_with_children"] = True
         context["columns"] = PROJET_TABLE_COLUMNS
         context["current_order"] = self.request.GET.get("order", "")
-        context["sans_pieces_skip_keys"] = SANS_PIECES_SKIP_KEYS
         context["missing_annotations_count"] = (
             Projet.objects.active()
             .for_user(self.request.user)
             .with_missing_annotations()
+            .count()
+        )
+        context["sans_pieces_to_fill_count"] = (
+            Projet.objects.active()
+            .for_user(self.request.user)
+            .with_sans_pieces_to_fill()
             .count()
         )
         perimetre = getattr(self.request.user, "perimetre", None)
@@ -601,17 +606,27 @@ class ProjetListView(FilterSkiplinksMixin, FilterView, ListView):
         return context
 
 
-class ProjetMissingAnnotationsListView(ListView):
-    """Liste des projets acceptés sur DN avec des annotations DETR/DSIL incomplètes."""
+class ProjetACompleterListView(ListView):
+    """Liste des projets à compléter :
+    - renouvelés sans mise à jour des pièces, avec des informations à renseigner ;
+    - acceptés sur DN avec des annotations DETR/DSIL incomplètes (paginés).
+    """
 
     model = Projet
     paginate_by = 50
-    template_name = "gsl_projet/projet_missing_annotations_list.html"
+    template_name = "gsl_projet/projet_a_completer_list.html"
     context_object_name = "object_list"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["title"] = "Projets avec annotations manquantes"
+        context["title"] = "Projets à compléter"
+        context["sans_pieces_projets"] = (
+            Projet.objects.active()
+            .for_user(self.request.user)
+            .with_sans_pieces_to_fill()
+            .select_related("dossier_ds", "dossier_ds__ds_demandeur")
+            .order_by("-dossier_ds__ds_date_depot")
+        )
         return context
 
     def get_queryset(self):

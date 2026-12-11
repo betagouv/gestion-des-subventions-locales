@@ -4,9 +4,13 @@
     <div class="gsl-table-toolbar fr-mt-11v fr-mb-6v">
         <span>
             {{ page_obj.paginator.count }} projet{{ page_obj.paginator.count|custom_pluralize }}
+            {% if sans_pieces_to_fill_count %}
+                -&nbsp;
+                <a href="{% url 'projet:a-completer-list' %}#sans-pieces">{{ sans_pieces_to_fill_count }} renouvelé{{ sans_pieces_to_fill_count|custom_pluralize }} sans pièces à renseigner</a>
+            {% endif %}
             {% if missing_annotations_count %}
                 -&nbsp;
-                <a href="{% url 'projet:missing-annotations-list' %}">{{ missing_annotations_count }} avec annotations manquantes</a>
+                <a href="{% url 'projet:a-completer-list' %}#annotations-manquantes">{{ missing_annotations_count }} avec annotations manquantes</a>
             {% endif %}
         </span>
         {% include "gsl_core/_column_visibility_dropdown.html" with table_wrapper_id="projet-table-wrapper" %}

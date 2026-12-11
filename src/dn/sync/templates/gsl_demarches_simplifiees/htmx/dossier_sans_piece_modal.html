@@ -1,0 +1,72 @@
+{% comment %}
+HTMX+DSFR modal (see gsl/simulation/templates/htmx/_base_htmx_modal.html for the
+canonical pattern).
+
+GET: the trigger button (hx-get, see gsl_projet/projet_a_completer_list.html) is
+swapped for a visually identical button that just opens the modal, and the
+<dialog> is appended to <body> out-of-band. OpenHtmxModalMixin then fires a
+synthetic click on #{{ modal_button_id }}.
+
+POST (invalid form): only the form is re-rendered in place to display errors.
+{% endcomment %}
+{% if request.method == "GET" %}
+    <button type="button"
+            class="fr-btn fr-btn--secondary fr-btn--icon-right fr-icon-edit-line"
+            id="{{ modal_button_id }}"
+            aria-controls="{{ modal_id }}"
+            data-fr-opened="false">
+        Renseigner les informations<span class="fr-sr-only"> du projet {{ dossier.projet_intitule }}</span>
+    </button>
+    <div hx-swap-oob="beforeend:body">
+        <dialog class="fr-modal"
+                id="{{ modal_id }}"
+                aria-labelledby="{{ modal_id }}-title">
+            <div class="fr-container fr-container--fluid fr-container-md">
+                <div class="fr-grid-row fr-grid-row--center">
+                    <div class="fr-col-12 fr-col-md-10 fr-col-lg-8">
+                        <div class="fr-modal__body">
+                            <div class="fr-modal__header">
+                                <button aria-controls="{{ modal_id }}"
+                                        title="Fermer"
+                                        type="button"
+                                        class="fr-btn--close fr-btn">
+                                    Fermer
+                                </button>
+                            </div>
+                            <div class="fr-modal__content">
+                                <h1 class="fr-modal__title"
+                                    id="{{ modal_id }}-title">Mettre à jour les informations du précédent dossier</h1>
+                                <p class="fr-mb-1w">
+                                    <b>{{ dossier.projet_intitule|lower|capfirst }}</b>
+                                    <span class="fr-badge fr-badge--sm fr-badge--green-menthe fr-ml-1w">
+                                        <i class="fr-icon-arrow-turn-back-line fr-icon--sm fr-mr-1v"
+                                           aria-hidden="true"></i>
+                                        Reporté
+                                    </span>
+                                </p>
+                                <p>
+                                    Ce dossier est un dossier redéposé depuis un précédent dossier.
+                                    Vous devez consulter le précédent dossier sur Démarche Numérique, et mettre à jour ici les informations.
+                                </p>
+                                {% if dossier.ds_number %}
+                                    <p>
+                                        <a href="{{ dossier.url_on_ds }}"
+                                           target="_blank"
+                                           rel="noreferrer noopener"
+                                           class="fr-link fr-link--icon-right fr-icon-external-link-line">
+                                            Voir le dossier sur Démarche Numérique
+                                            <span class="fr-sr-only">(nouvelle fenêtre)</span>
+                                        </a>
+                                    </p>
+                                {% endif %}
+                                {% include "gsl_demarches_simplifiees/htmx/_dossier_sans_piece_form.html" %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </dialog>
+    </div>
+{% else %}
+    {% include "gsl_demarches_simplifiees/htmx/_dossier_sans_piece_form.html" %}
+{% endif %}
