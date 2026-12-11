@@ -14,7 +14,7 @@
             <b>Modèle choisi :</b> {{ modele.name }}
         </p>
         <a class="fr-btn fr-btn--secondary"
-           href="{% url 'gsl_notification:select-modele' enveloppe_projet.projet.id modele.dotation document_type %}">Modifier le modèle</a>
+           href="{% url 'gsl_notification:select-modele' enveloppe_projet.projet.id enveloppe_projet.pk document_type %}">Modifier le modèle</a>
         {% include "includes/_generated_document_form.html" %}
     </div>
 {% endblock notification_content %}

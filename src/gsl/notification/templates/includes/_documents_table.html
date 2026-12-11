@@ -55,7 +55,7 @@
                                                     Télécharger
                                                     {% if document.size %}({{ document.size|filesizeformat }}){% endif %}
                                                 </a>
-                                                <a href="{% url "notification:modifier-document" document.enveloppe_projet.projet.id document.enveloppe_projet.dotation document.type %}"
+                                                <a href="{% url "notification:modifier-document" document.enveloppe_projet.projet.id document.enveloppe_projet.pk document.type %}"
                                                    class="fr-btn fr-btn--sm fr-btn--secondary fr-icon-edit-line">
                                                     Modifier
                                                 </a>

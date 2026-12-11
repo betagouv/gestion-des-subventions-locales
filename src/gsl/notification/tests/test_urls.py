@@ -24,14 +24,11 @@ def test_select_modele_url(document_type):
         "gsl_notification:select-modele",
         kwargs={
             "projet_id": 123,
-            "dotation": Dotation.DETR,
+            "enveloppe_projet_id": 456,
             "document_type": document_type,
         },
     )
-    assert (
-        url
-        == f"/notification/123/selection-d-un-modele/{Dotation.DETR}/{document_type}"
-    )
+    assert url == f"/notification/123/selection-d-un-modele/456/{document_type}"
 
 
 @pytest.mark.parametrize(
@@ -42,11 +39,11 @@ def test_modifier_document_url(document_type):
         "gsl_notification:modifier-document",
         kwargs={
             "projet_id": 123,
-            "dotation": Dotation.DETR,
+            "enveloppe_projet_id": 456,
             "document_type": document_type,
         },
     )
-    assert url == f"/notification/123/modifier-document/{Dotation.DETR}/{document_type}"
+    assert url == f"/notification/123/modifier-document/456/{document_type}"
 
 
 def test_document_download_url():
