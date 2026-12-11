@@ -18,10 +18,25 @@ from ..factories import EnveloppeProjetFactory, ProjetFactory
 pytestmark = pytest.mark.django_db
 
 
-def test_simulations_are_grouped_by_enveloppe_projet_most_recent_campagne_first_then_by_dotation():
-    perimetre = PerimetreDepartementalFactory()
+@pytest.fixture
+def perimetre():
+    return PerimetreDepartementalFactory()
+
+
+@pytest.fixture
+def client(perimetre):
+    return ClientWithLoggedUserFactory(CollegueFactory(perimetre=perimetre))
+
+
+@pytest.fixture
+def projet(perimetre):
+    return ProjetFactory(dossier_ds__perimetre=perimetre)
+
+
+@pytest.fixture
+def enveloppe_projets(perimetre, projet):
+    """One simulated enveloppe projet per dotation and campagne, keyed by both."""
     perimetre_regional = PerimetreRegionalFactory(region=perimetre.region)
-    projet = ProjetFactory(dossier_ds__perimetre=perimetre)
     enveloppe_projets = {}
     for annee in (2026, 2027):
         for enveloppe in (
@@ -39,8 +54,12 @@ def test_simulations_are_grouped_by_enveloppe_projet_most_recent_campagne_first_
                     title=f"Simulation {enveloppe.dotation} de {annee}",
                 ),
             )
-    client = ClientWithLoggedUserFactory(CollegueFactory(perimetre=perimetre))
+    return enveloppe_projets
 
+
+def test_simulations_are_grouped_by_campagne_most_recent_first_then_by_dotation(
+    client, projet, enveloppe_projets
+):
     response = client.get(
         reverse("projet:get-projet-simulations", kwargs={"projet_id": projet.id})
     )
@@ -48,24 +67,70 @@ def test_simulations_are_grouped_by_enveloppe_projet_most_recent_campagne_first_
     assert response.status_code == 200
     content = response.content.decode()
     positions = []
-    for dotation, annee in (
-        ("DETR", 2027),
-        ("DSIL", 2027),
-        ("DETR", 2026),
-        ("DSIL", 2026),
-    ):
-        enveloppe_projet = enveloppe_projets[(dotation, annee)]
-        positions.append(
-            content.index(f'id="simulations-enveloppe-projet-{enveloppe_projet.pk}"')
-        )
-        positions.append(content.index(f"{dotation} - Campagne {annee}"))
-        positions.append(content.index(f"Simulation {dotation} de {annee}"))
+    for annee in (2027, 2026):
+        campagne_title_position = content.index(f'id="simulations-campagne-{annee}"')
+        positions.append(campagne_title_position)
+        positions.append(content.index(f"Campagne {annee}", campagne_title_position))
+        for dotation in ("DETR", "DSIL"):
+            enveloppe_projet = enveloppe_projets[(dotation, annee)]
+            positions.append(
+                content.index(
+                    f'id="simulations-enveloppe-projet-{enveloppe_projet.pk}"'
+                )
+            )
+            positions.append(content.index(f"Simulation {dotation} de {annee}"))
     assert positions == sorted(positions)
 
 
-def test_simulations_of_the_same_enveloppe_projet_are_in_the_same_bloc():
-    perimetre = PerimetreDepartementalFactory()
-    projet = ProjetFactory(dossier_ds__perimetre=perimetre)
+def test_filter_offers_every_enveloppe_projet(client, projet, enveloppe_projets):
+    response = client.get(
+        reverse("projet:get-projet-simulations", kwargs={"projet_id": projet.id})
+    )
+
+    content = response.content.decode()
+    assert 'id="filter-toutes"' in content
+    for enveloppe_projet in enveloppe_projets.values():
+        assert f'value="{enveloppe_projet.pk}"' in content
+
+
+def test_filter_by_enveloppe_projet(client, projet, enveloppe_projets):
+    enveloppe_projet = enveloppe_projets[("DSIL", 2026)]
+
+    response = client.get(
+        reverse("projet:get-projet-simulations", kwargs={"projet_id": projet.id}),
+        {"enveloppe_projet": enveloppe_projet.pk},
+    )
+
+    assert response.status_code == 200
+    assert response.context["selected_enveloppe_projet"] == enveloppe_projet
+    assert [ep for ep, _ in response.context["forms"]] == [enveloppe_projet]
+    content = response.content.decode()
+    assert "Simulation DSIL de 2026" in content
+    assert "Simulation DETR de 2026" not in content
+    assert "Simulation DSIL de 2027" not in content
+    assert 'id="simulations-campagne-2027"' not in content
+    # The filter still offers every enveloppe projet
+    for other_enveloppe_projet in enveloppe_projets.values():
+        assert f'value="{other_enveloppe_projet.pk}"' in content
+
+
+@pytest.mark.parametrize("value", ("", "foo", "0"))
+def test_unknown_enveloppe_projet_filter_shows_every_simulation(
+    client, projet, enveloppe_projets, value
+):
+    response = client.get(
+        reverse("projet:get-projet-simulations", kwargs={"projet_id": projet.id}),
+        {"enveloppe_projet": value},
+    )
+
+    assert response.status_code == 200
+    assert response.context["selected_enveloppe_projet"] is None
+    assert len(response.context["forms"]) == len(enveloppe_projets)
+
+
+def test_simulations_of_the_same_enveloppe_projet_are_in_the_same_bloc_without_filter(
+    client, perimetre, projet
+):
     enveloppe = DetrEnveloppeFactory(perimetre=perimetre, annee=2027)
     enveloppe_projet = EnveloppeProjetFactory(projet=projet, enveloppe=enveloppe)
     for title in ("Première simulation", "Seconde simulation"):
@@ -73,7 +138,6 @@ def test_simulations_of_the_same_enveloppe_projet_are_in_the_same_bloc():
             enveloppe_projet=enveloppe_projet,
             simulation=SimulationFactory(enveloppe=enveloppe, title=title),
         )
-    client = ClientWithLoggedUserFactory(CollegueFactory(perimetre=perimetre))
 
     response = client.get(
         reverse("projet:get-projet-simulations", kwargs={"projet_id": projet.id})
@@ -81,16 +145,14 @@ def test_simulations_of_the_same_enveloppe_projet_are_in_the_same_bloc():
 
     assert response.status_code == 200
     content = response.content.decode()
+    assert content.count('id="simulations-campagne-') == 1
     assert content.count('id="simulations-enveloppe-projet-') == 1
     assert "Première simulation" in content
     assert "Seconde simulation" in content
+    assert 'id="filter-toutes"' not in content
 
 
-def test_no_simulation():
-    perimetre = PerimetreDepartementalFactory()
-    projet = ProjetFactory(dossier_ds__perimetre=perimetre)
-    client = ClientWithLoggedUserFactory(CollegueFactory(perimetre=perimetre))
-
+def test_no_simulation(client, projet):
     response = client.get(
         reverse("projet:get-projet-simulations", kwargs={"projet_id": projet.id})
     )
