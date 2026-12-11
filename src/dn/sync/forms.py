@@ -49,6 +49,8 @@ class DossierReporteSansPieceForm(forms.ModelForm, DsfrBaseForm):
     )
 
     def __init__(self, *args, **kwargs):
+        # Several modals may coexist on the same page: keep field ids unique.
+        kwargs.setdefault("auto_id", f"id_%s_{kwargs['instance'].pk}")
         super().__init__(*args, **kwargs)
         demarche = self.instance.ds_demarche
 

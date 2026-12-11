@@ -110,7 +110,7 @@ class TestDossierSansPieceUpdateView:
         assert f'id="{modal_id}"' in content
         assert f'id="{modal_id}-button"' in content
         assert f"#{modal_id}-button" in response.headers["HX-Trigger-After-Settle"]
-        assert f'id="id_{dossier_sans_pieces.pk}_demande_montant"' in content
+        assert f'id="id_demande_montant_{dossier_sans_pieces.pk}"' in content
 
     def test_invalid_post_renders_form_without_toggling_the_open_modal(
         self, user_with_perimetre, dossier_sans_pieces

@@ -86,10 +86,6 @@ class DossierSansPieceUpdateView(OpenHtmxModalMixin, UpdateView):
     def get_modal_id(self):
         return f"dossier-sans-piece-modal-{self.object.pk}"
 
-    def get_form_kwargs(self):
-        # Several modals may coexist on the same page: keep field ids unique.
-        return {**super().get_form_kwargs(), "auto_id": f"id_{self.object.pk}_%s"}
-
     def form_valid(self, form):
         form.save()
         messages.success(
