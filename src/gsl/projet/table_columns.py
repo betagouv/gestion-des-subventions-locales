@@ -158,5 +158,3 @@ PROJET_TABLE_COLUMNS = (
     COLUMN_STATUT,
     COLUMN_NOTIFICATION,
 )
-
-SANS_PIECES_SKIP_KEYS = {"cout_total", "montant_sollicite"}

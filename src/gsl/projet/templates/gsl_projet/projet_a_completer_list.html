@@ -3,6 +3,7 @@
 
 {% block extra_css %}
     <link rel="stylesheet" href="{% static "css/projet_list.css" %}">
+    <link rel="stylesheet" href="{% static "css/dossier_sans_piece.css" %}">
 {% endblock extra_css %}
 
 {% block content %}
@@ -51,11 +52,14 @@
                                         <td>{{ projet.dossier_ds.ds_number }}</td>
                                         <td>{{ projet.dossier_ds.ds_demandeur.raison_sociale|format_demandeur_nom }}</td>
                                         <td>
-                                            <a href="{% url 'gsl_demarches_simplifiees:dossier-sans-piece-update' projet.dossier_ds.pk %}"
-                                               class="fr-link fr-link--icon-right fr-icon-edit-line">
-                                                Renseigner les informations
-                                                <span class="fr-sr-only">du projet {{ projet.dossier_ds.projet_intitule }}</span>
-                                            </a>
+                                            {# Swapped on first click for a button that simply opens the modal (see dossier_sans_piece_modal.html). #}
+                                            <button type="button"
+                                                    class="fr-btn fr-btn--secondary fr-btn--icon-right fr-icon-edit-line"
+                                                    hx-get="{% url 'gsl_demarches_simplifiees:dossier-sans-piece-update' projet.dossier_ds.pk %}"
+                                                    hx-target="this"
+                                                    hx-swap="outerHTML">
+                                                Renseigner les informations<span class="fr-sr-only"> du projet {{ projet.dossier_ds.projet_intitule }}</span>
+                                            </button>
                                         </td>
                                     </tr>
                                 {% empty %}
