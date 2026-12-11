@@ -116,8 +116,7 @@ class ProjetSimulationsView(BaseProjetDetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        dotation_filter = self.request.GET.get("dotation", "")
-        enveloppes_projet = (
+        enveloppes_projet = list(
             EnveloppeProjet.objects.filter(
                 projet=self.object, simulationprojet__isnull=False
             )
@@ -134,11 +133,17 @@ class ProjetSimulationsView(BaseProjetDetailView):
             # Most recent campagne first, then by dotation
             .order_by("-enveloppe__annee", "enveloppe__dotation", "pk")
         )
-        if dotation_filter in ("DETR", "DSIL"):
-            enveloppes_projet = enveloppes_projet.filter(
-                enveloppe__dotation=dotation_filter
-            )
+        selected_enveloppe_projet = next(
+            (
+                enveloppe_projet
+                for enveloppe_projet in enveloppes_projet
+                if str(enveloppe_projet.pk) == self.request.GET.get("enveloppe_projet")
+            ),
+            None,
+        )
 
+        context["enveloppes_projet"] = enveloppes_projet
+        context["selected_enveloppe_projet"] = selected_enveloppe_projet
         context["forms"] = [
             (
                 enveloppe_projet,
@@ -147,9 +152,12 @@ class ProjetSimulationsView(BaseProjetDetailView):
                     for simulation_projet in enveloppe_projet.simulationprojet_set.all()
                 ],
             )
-            for enveloppe_projet in enveloppes_projet
+            for enveloppe_projet in (
+                [selected_enveloppe_projet]
+                if selected_enveloppe_projet
+                else enveloppes_projet
+            )
         ]
-        context["dotation_filter"] = dotation_filter
         return context
 
     def _build_simulation_projet_form(self, simulation_projet):
