@@ -42,16 +42,11 @@ def projets_to_notify(job: BulkActionsJob):
 
 def notify(job: BulkActionsJob, projet: Projet) -> None:
     statuses, status_label = NOTIFIED_STATUSES[job.action]
-    campagne = projet.most_recent_campagne
     if projet.all_dotations_are_notified:
         raise BulkItemError("Le projet a été notifié depuis la sélection.")
-    if projet.status_for(campagne) not in statuses:
+    if projet.status_to_notify not in statuses:
         raise BulkItemError(f"Le projet n'est plus {status_label}.")
-    if (
-        projet.enveloppeprojet_set.for_campagne(campagne)
-        .without_signed_document()
-        .exists()
-    ):
+    if projet.enveloppeprojet_set.not_notified().without_signed_document().exists():
         raise BulkItemError("Il manque des documents signés obligatoires.")
     if not projet.dossier_ds.is_instructeur(job.created_by):
         raise BulkItemError("Vous n'êtes pas instructeur de ce dossier.")

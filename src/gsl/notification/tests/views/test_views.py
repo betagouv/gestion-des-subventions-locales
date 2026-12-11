@@ -4,6 +4,7 @@ from unittest.mock import patch
 import pytest
 from django.contrib.messages import get_messages
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.text import slugify
 from freezegun import freeze_time
 from pikepdf import Pdf
@@ -76,12 +77,14 @@ def accepted_detr_enveloppe_projet(perimetre):
 
 @pytest.fixture
 def projet_on_two_campagnes():
-    """A closed DETR on 2026 and a DSIL on 2027, each with its documents."""
+    """A DETR on 2026 already notified and a DSIL on 2027 not notified yet, each
+    with its documents."""
     perimetre = PerimetreDepartementalFactory()
     closed = EnveloppeProjetFactory(
         projet__dossier_ds__perimetre=perimetre,
         status=ProjetStatus.ACCEPTED,
         enveloppe=DetrEnveloppeFactory(perimetre=perimetre, annee=2026),
+        notified_at=timezone.now(),
     )
     recent = EnveloppeProjetFactory(
         projet=closed.projet,
@@ -164,7 +167,9 @@ def test_get_documents_renders_the_table_of_existing_documents(
     )
 
 
-def test_get_documents_only_shows_the_most_recent_campagne(projet_on_two_campagnes):
+def test_get_documents_only_shows_the_enveloppe_projets_not_notified(
+    projet_on_two_campagnes,
+):
     closed, recent = projet_on_two_campagnes
     projet = recent.projet
     client = ClientWithLoggedUserFactory(CollegueFactory(perimetre=projet.perimetre))
@@ -180,16 +185,52 @@ def test_get_documents_only_shows_the_most_recent_campagne(projet_on_two_campagn
     assert f"{modifier_document}/{closed.pk}/{ARRETE}" not in content
     assert recent.uploaded_documents.get().get_view_url() in content
     assert closed.uploaded_documents.get().get_view_url() not in content
-    assert f'name="skip_arrete_{recent.dotation}"' in content
-    assert f'name="skip_arrete_{closed.dotation}"' not in content
+    assert f'name="skip_arrete_{recent.pk}"' in content
+    assert f'name="skip_arrete_{closed.pk}"' not in content
 
 
-def test_get_documents_without_programmed_dotation_in_the_most_recent_campagne():
+def test_get_documents_shows_every_campagne_not_notified():
+    """DETR 2026 notified, DETR 2027 refused and DSIL 2026 accepted not notified."""
+    perimetre = PerimetreDepartementalFactory()
+    notified = EnveloppeProjetFactory(
+        projet__dossier_ds__perimetre=perimetre,
+        status=ProjetStatus.ACCEPTED,
+        enveloppe=DetrEnveloppeFactory(perimetre=perimetre, annee=2026),
+        notified_at=timezone.now(),
+    )
+    projet = notified.projet
+    detr_2027 = EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.REFUSED,
+        enveloppe=DetrEnveloppeFactory(perimetre=perimetre, annee=2027),
+    )
+    dsil_2026 = EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.ACCEPTED,
+        enveloppe=DsilEnveloppeFactory(perimetre=perimetre, annee=2026),
+    )
+    client = ClientWithLoggedUserFactory(CollegueFactory(perimetre=perimetre))
+
+    response = client.get(
+        reverse("notification:documents", kwargs={"projet_id": projet.id})
+    )
+
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert "DETR - 2027" in content
+    assert "DSIL - 2026" in content
+    assert "DETR - 2026" not in content
+    assert f'name="skip_refus_{detr_2027.pk}"' in content
+    assert f'name="skip_arrete_{dsil_2026.pk}"' in content
+
+
+def test_get_documents_without_programmed_dotation_to_notify():
     perimetre = PerimetreDepartementalFactory()
     closed = EnveloppeProjetFactory(
         projet__dossier_ds__perimetre=perimetre,
         status=ProjetStatus.ACCEPTED,
         enveloppe=DetrEnveloppeFactory(perimetre=perimetre, annee=2026),
+        notified_at=timezone.now(),
     )
     EnveloppeProjetFactory(
         projet=closed.projet,
@@ -204,7 +245,7 @@ def test_get_documents_without_programmed_dotation_in_the_most_recent_campagne()
 
     assert response.status_code == 200
     content = response.content.decode()
-    assert "Aucune dotation n’est programmée sur la campagne 2027" in content
+    assert "Aucune dotation programmée n’est à notifier" in content
     assert 'name="hide_qr_code"' not in content
     assert 'aria-controls="upload-document-modal"' not in content
 
@@ -281,8 +322,8 @@ def test_post_documents_creates_generated_documents_and_refreshes(
     response = correct_perimetre_client_with_user_logged.post(
         url,
         {
-            f"modele_arrete_{Dotation.DETR}": modele_arrete.id,
-            f"modele_lettre_{Dotation.DETR}": modele_lettre.id,
+            f"modele_arrete_{enveloppe_projet.pk}": modele_arrete.id,
+            f"modele_lettre_{enveloppe_projet.pk}": modele_lettre.id,
         },
         headers={"HX-Request": "true"},
     )
@@ -317,8 +358,8 @@ def test_post_documents_after_notification_returns_404(
     response = correct_perimetre_client_with_user_logged.post(
         url,
         {
-            f"modele_arrete_{Dotation.DETR}": modele_arrete.id,
-            f"modele_lettre_{Dotation.DETR}": modele_lettre.id,
+            f"modele_arrete_{enveloppe_projet.pk}": modele_arrete.id,
+            f"modele_lettre_{enveloppe_projet.pk}": modele_lettre.id,
         },
         headers={"HX-Request": "true"},
     )
@@ -331,7 +372,7 @@ def test_post_documents_after_notification_returns_404(
     "recent_status, expected_status_code",
     ((ProjetStatus.PROCESSING, 404), (ProjetStatus.ACCEPTED, 200)),
 )
-def test_post_documents_needs_a_treated_dotation_in_the_most_recent_campagne(
+def test_post_documents_needs_a_treated_dotation_to_notify(
     recent_status, expected_status_code
 ):
     perimetre = PerimetreDepartementalFactory()
@@ -339,8 +380,9 @@ def test_post_documents_needs_a_treated_dotation_in_the_most_recent_campagne(
         projet__dossier_ds__perimetre=perimetre,
         status=ProjetStatus.ACCEPTED,
         enveloppe=DetrEnveloppeFactory(perimetre=perimetre, annee=2026),
+        notified_at=timezone.now(),
     )
-    EnveloppeProjetFactory(
+    recent = EnveloppeProjetFactory(
         projet=closed.projet,
         status=recent_status,
         enveloppe=DsilEnveloppeFactory(perimetre=perimetre, annee=2027),
@@ -353,8 +395,8 @@ def test_post_documents_needs_a_treated_dotation_in_the_most_recent_campagne(
     response = client.post(
         url,
         {
-            f"skip_arrete_{Dotation.DSIL}": "on",
-            f"skip_lettre_{Dotation.DSIL}": "on",
+            f"skip_arrete_{recent.pk}": "on",
+            f"skip_lettre_{recent.pk}": "on",
         },
         headers={"HX-Request": "true"},
     )
@@ -383,7 +425,7 @@ def test_post_documents_invalid_rerenders_block_with_errors(
 
     assert response.status_code == 200
     assert response.templates[0].name == "includes/_generate_documents_form.html"
-    assert f"modele_arrete_{Dotation.DETR}" in response.context["form"].errors
+    assert f"modele_arrete_{enveloppe_projet.pk}" in response.context["form"].errors
     assert not enveloppe_projet.generated_documents.filter(type=ARRETE).exists()
 
 
@@ -1096,7 +1138,7 @@ def test_generated_documents_download_with_wrong_perimetre(
     assert response.status_code == 404
 
 
-def test_generated_documents_download_only_merges_the_most_recent_campagne(
+def test_generated_documents_download_only_merges_the_ones_not_notified(
     projet_on_two_campagnes,
 ):
     closed, recent = projet_on_two_campagnes

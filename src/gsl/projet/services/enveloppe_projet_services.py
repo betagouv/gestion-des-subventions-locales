@@ -23,6 +23,9 @@ class EnveloppeProjetService:
         }
         is_initialisation = not existing
         dotations = cls._expected_dotations(projet, set(existing))
+        accepted_elsewhere = cls._dotations_accepted_on_other_campagnes(
+            projet, list(existing.values())
+        )
 
         not_expected = existing.keys() - dotations
         for dotation in not_expected:
@@ -38,7 +41,9 @@ class EnveloppeProjetService:
                     continue
             cls._remove_dotation(existing.pop(dotation))
 
-        to_create = sorted(dotations - existing.keys())
+        # DN annotates the dotations accepted on every campagne: one accepted on a
+        # closed campagne is not created again on the most recent.
+        to_create = sorted(dotations - existing.keys() - accepted_elsewhere)
         for dotation in to_create:
             existing[dotation] = EnveloppeProjet.objects.create_for(
                 projet,
@@ -53,7 +58,9 @@ class EnveloppeProjetService:
                     dotation=dotation,
                 )
 
-        cls._apply_dossier_state(projet, list(existing.values()), dotations)
+        cls._apply_dossier_state(
+            projet, list(existing.values()), dotations, accepted_elsewhere
+        )
 
         # We changed the courant EnveloppeProjets, make sure to fetch the latest
         # (without using the cached enveloppeprojet_set)
@@ -69,6 +76,16 @@ class EnveloppeProjetService:
     # private
 
     ## -------------------------- Dotations --------------------------
+
+    @classmethod
+    def _dotations_accepted_on_other_campagnes(
+        cls, projet: Projet, enveloppe_projets: list[EnveloppeProjet]
+    ) -> set[Dotation]:
+        return set(
+            EnveloppeProjet.objects.filter(projet=projet, status=ProjetStatus.ACCEPTED)
+            .exclude(pk__in=[ep.pk for ep in enveloppe_projets])
+            .values_list("enveloppe__dotation", flat=True)
+        )
 
     @classmethod
     def _expected_dotations(
@@ -115,10 +132,13 @@ class EnveloppeProjetService:
         projet: Projet,
         enveloppe_projets: list[EnveloppeProjet],
         dotations: set[Dotation],
+        accepted_elsewhere: set[Dotation],
     ) -> None:
         dossier = projet.dossier_ds
         if dossier.ds_state == Dossier.State.ACCEPTE:
-            cls._apply_accepted_dossier(dossier, enveloppe_projets, dotations)
+            cls._apply_accepted_dossier(
+                dossier, enveloppe_projets, dotations, accepted_elsewhere
+            )
 
         elif dossier.ds_state == Dossier.State.REFUSE:
             cls._apply_refused_dossier(enveloppe_projets)
@@ -141,8 +161,16 @@ class EnveloppeProjetService:
         dossier: Dossier,
         enveloppe_projets: list[EnveloppeProjet],
         dotations: set[Dotation],
+        accepted_elsewhere: set[Dotation],
     ) -> None:
         for enveloppe_projet in enveloppe_projets:
+            # The annotation may come from the same dotation accepted on another
+            # campagne: it does not overturn a refusal of this one.
+            if (
+                enveloppe_projet.status in ProjetStatus.NEGATIVE
+                and enveloppe_projet.dotation in accepted_elsewhere
+            ):
+                continue
             # Without annotated dotations, DN says nothing about the ones already
             # decided in Turgot: only the processing ones get accepted.
             if enveloppe_projet.dotation in dotations and (
@@ -215,20 +243,16 @@ class EnveloppeProjetService:
 
     @classmethod
     def _update_notified_at(cls, projet: Projet) -> None:
-        """Notifies the programmed enveloppe projets of the most recent campagne at the
-        DN treatment date: the closed ones keep the date of their own campagne."""
+        """Notifies the programmed enveloppe projets not notified yet, whatever their
+        campagne, at the DN treatment date: the notified ones keep their date."""
         dossier = projet.dossier_ds
         if not dossier.is_treated:
             return
 
         enveloppe_projets = (
-            EnveloppeProjet.objects.filter(projet=projet)
-            .in_most_recent_campagne()
-            .programmees()
+            EnveloppeProjet.objects.filter(projet=projet).programmees().not_notified()
         )
-        enveloppe_projets.filter(notified_at__isnull=True).update(
-            notified_at=dossier.ds_date_traitement
-        )
+        enveloppe_projets.update(notified_at=dossier.ds_date_traitement)
 
     ## -------------------------- Transitions --------------------------
 

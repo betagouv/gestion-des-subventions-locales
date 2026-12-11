@@ -2,6 +2,7 @@ from contextlib import ExitStack, contextmanager
 from unittest import mock
 
 import pytest
+from django.utils import timezone
 
 from dn.sync.models import Dossier, Dotation
 from gsl.core.tests.factories import CollegueFactory
@@ -163,8 +164,27 @@ def test_most_recent_campagne_is_the_most_recent_campagne():
     assert ProjetFactory().most_recent_campagne is None
 
 
-def test_notify_only_notifies_the_most_recent_campagne():
+def test_notify_notifies_every_enveloppe_projet_not_notified_yet():
     projet, accepte, refuse = _projet_accepte_puis_refuse_la_campagne_suivante()
+    lettre_et_arrete = LettreEtArreteSignesFactory(enveloppe_projet=accepte)
+    lettre_refus = LettreRefusSigneeFactory(enveloppe_projet=refuse)
+    user = CollegueFactory()
+
+    with (
+        _patch_ds_notify_methods() as mocks,
+        mock.patch("gsl.projet.models.mixins.merge_documents_into_pdf") as merge_mock,
+    ):
+        projet.notify(user, motivation="Motif")
+
+    mocks["accepter"].assert_called_once()
+    mocks["refuser"].assert_not_called()
+    assert merge_mock.call_args.args[0] == [lettre_et_arrete, lettre_refus]
+
+
+def test_notify_leaves_out_the_enveloppe_projets_already_notified():
+    projet, accepte, refuse = _projet_accepte_puis_refuse_la_campagne_suivante()
+    accepte.notified_at = timezone.now()
+    accepte.save()
     LettreEtArreteSignesFactory(enveloppe_projet=accepte)
     lettre_refus = LettreRefusSigneeFactory(enveloppe_projet=refuse)
     user = CollegueFactory()

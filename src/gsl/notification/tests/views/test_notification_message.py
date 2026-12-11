@@ -42,6 +42,7 @@ from gsl.programmation.tests.factories import (
     DsilEnveloppeFactory,
 )
 from gsl.projet.constants import ProjetStatus
+from gsl.projet.models import Projet
 from gsl.projet.tests.factories import EnveloppeProjetFactory, ProjetFactory
 
 DS_FIXTURES_DIR = (
@@ -170,7 +171,9 @@ class TestForm:
         form = NotificationMessageForm(data={"message": ""}, instance=projet)
         assert form.is_valid()
 
-    def test_message_requirement_depends_on_the_most_recent_campagne(self, perimetre):
+    def test_message_is_optional_when_accepted_on_a_past_campagne_not_notified(
+        self, perimetre
+    ):
         projet = _accepted_projet(perimetre)
         EnveloppeProjetFactory(
             projet=projet,
@@ -180,12 +183,44 @@ class TestForm:
             ),
         )
         form = NotificationMessageForm(data={"message": ""}, instance=projet)
+        assert form.fields["message"].required is False
+
+    def test_message_is_required_when_the_accepted_one_is_already_notified(
+        self, perimetre
+    ):
+        projet = _accepted_projet(perimetre)
+        projet.enveloppeprojet_set.update(notified_at=timezone.now())
+        EnveloppeProjetFactory(
+            projet=projet,
+            status=ProjetStatus.REFUSED,
+            enveloppe=DsilEnveloppeFactory(
+                perimetre=perimetre, annee=get_campagne() + 1
+            ),
+        )
+        projet = Projet.objects.get(pk=projet.pk)
+        form = NotificationMessageForm(data={"message": ""}, instance=projet)
         assert form.fields["message"].required is True
 
-    def test_a_signed_document_missing_on_a_past_campagne_does_not_block(
+    def test_a_signed_document_missing_on_a_past_campagne_not_notified_blocks(
         self, perimetre
     ):
         projet = _accepted_projet(perimetre, with_signed_document=False)
+        EnveloppeProjetFactory(
+            projet=projet,
+            status=ProjetStatus.REFUSED,
+            enveloppe=DsilEnveloppeFactory(
+                perimetre=perimetre, annee=get_campagne() + 1
+            ),
+        )
+        form = NotificationMessageForm(data={"message": "Motif"}, instance=projet)
+        assert not form.is_valid()
+        assert form.non_field_errors()
+
+    def test_a_signed_document_missing_on_a_notified_one_does_not_block(
+        self, perimetre
+    ):
+        projet = _accepted_projet(perimetre, with_signed_document=False)
+        projet.enveloppeprojet_set.update(notified_at=timezone.now())
         EnveloppeProjetFactory(
             projet=projet,
             status=ProjetStatus.REFUSED,

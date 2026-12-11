@@ -54,6 +54,9 @@ class EnveloppeProjetQuerySet(models.QuerySet):
     def programmees(self):
         return self.filter(status__in=ProjetStatus.FINAL)
 
+    def not_notified(self):
+        return self.filter(notified_at__isnull=True)
+
     def in_most_recent_campagne(self):
         """On the most recent campagne of their projet."""
         return self.exclude(

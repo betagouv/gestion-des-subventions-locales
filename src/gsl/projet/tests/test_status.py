@@ -173,7 +173,6 @@ def test_enveloppe_projets_of_an_older_campagne_are_left_out_notified_or_not():
     assert list(
         EnveloppeProjet.objects.filter(projet=projet).in_most_recent_campagne()
     ) == [suivant]
-    assert projet.enveloppe_projets_in_most_recent_campagne == [suivant]
 
 
 def test_the_most_recent_campagne_is_computed_per_projet():
@@ -196,15 +195,6 @@ def test_a_notified_enveloppe_projet_of_the_last_campagne_is_in_most_recent_camp
     )
 
     assert list(EnveloppeProjet.objects.in_most_recent_campagne()) == [enveloppe_projet]
-    assert enveloppe_projet.projet.enveloppe_projets_in_most_recent_campagne == [
-        enveloppe_projet
-    ]
-
-
-def test_a_projet_without_enveloppe_projet_has_none_in_most_recent_campagne():
-    projet = ProjetFactory()
-
-    assert projet.enveloppe_projets_in_most_recent_campagne == []
 
 
 def test_a_non_courant_enveloppe_projet_is_not_in_most_recent_campagne():
@@ -217,7 +207,6 @@ def test_a_non_courant_enveloppe_projet_is_not_in_most_recent_campagne():
         is_courant=False,
     )
 
-    assert courant.projet.enveloppe_projets_in_most_recent_campagne == [courant]
     assert list(
         EnveloppeProjet.objects.filter(projet=courant.projet).in_most_recent_campagne()
     ) == [courant]
@@ -240,19 +229,102 @@ def test_a_non_courant_enveloppe_projet_on_a_later_campagne_does_not_close_it():
         is_courant=False,
     )
 
-    assert projet.enveloppe_projets_in_most_recent_campagne == [notifie]
     assert list(
         EnveloppeProjet.objects.filter(projet=projet).in_most_recent_campagne()
     ) == [notifie]
 
 
-def test_enveloppe_projets_in_most_recent_campagne_reads_the_prefetch(
-    django_assert_num_queries,
-):
+# To notify ==========================================================================
+
+
+def _projet_notified_on_detr_2026_with_dsil_2026_and_detr_2027_to_notify():
+    """DETR 2026 notified, DETR 2027 refused and DSIL 2026 accepted not notified."""
+    projet = ProjetFactory()
+    perimetre = projet.dossier_ds.perimetre
+    EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.ACCEPTED,
+        enveloppe=DetrEnveloppeFactory(perimetre=perimetre, annee=2026),
+        notified_at=timezone.now(),
+    )
+    detr_2027 = EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.REFUSED,
+        enveloppe=DetrEnveloppeFactory(perimetre=perimetre, annee=2027),
+    )
+    dsil_2026 = EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.ACCEPTED,
+        enveloppe=DsilEnveloppeFactory(perimetre=perimetre, annee=2026),
+    )
+    return projet, detr_2027, dsil_2026
+
+
+def test_enveloppe_projets_to_notify_span_every_campagne():
+    projet, detr_2027, dsil_2026 = (
+        _projet_notified_on_detr_2026_with_dsil_2026_and_detr_2027_to_notify()
+    )
+
+    assert set(projet.enveloppe_projets_to_notify) == {detr_2027, dsil_2026}
+    assert set(EnveloppeProjet.objects.filter(projet=projet).not_notified()) == {
+        detr_2027,
+        dsil_2026,
+    }
+
+
+def test_status_to_notify_is_derived_from_every_enveloppe_projet_to_notify():
+    projet, _, _ = (
+        _projet_notified_on_detr_2026_with_dsil_2026_and_detr_2027_to_notify()
+    )
+
+    assert projet.status_for(2027) == ProjetStatus.REFUSED
+    assert projet.status_to_notify == ProjetStatus.ACCEPTED
+
+
+def test_status_to_notify_is_processing_while_one_to_notify_is_processing():
+    projet, _, dsil_2026 = (
+        _projet_notified_on_detr_2026_with_dsil_2026_and_detr_2027_to_notify()
+    )
+    EnveloppeProjetFactory(
+        projet=projet,
+        status=ProjetStatus.PROCESSING,
+        enveloppe=DsilEnveloppeFactory(
+            perimetre=projet.dossier_ds.perimetre, annee=2027
+        ),
+    )
+
+    assert projet.status_to_notify == ProjetStatus.PROCESSING
+    assert projet.dotation_not_treated == Dotation.DSIL
+
+
+def test_a_projet_totally_notified_has_nothing_to_notify():
     enveloppe_projet = EnveloppeProjetFactory(
         status=ProjetStatus.ACCEPTED, notified_at=timezone.now()
     )
+    projet = enveloppe_projet.projet
+
+    assert projet.enveloppe_projets_to_notify == []
+    assert projet.status_to_notify is None
+    assert not projet.has_programmed_dotation_to_notify
+
+
+def test_a_non_courant_enveloppe_projet_is_not_to_notify():
+    courant = EnveloppeProjetFactory(status=ProjetStatus.ACCEPTED)
+    EnveloppeProjetFactory(
+        projet=courant.projet,
+        status=ProjetStatus.REFUSED,
+        enveloppe=courant.enveloppe,
+        is_courant=False,
+    )
+
+    assert courant.projet.enveloppe_projets_to_notify == [courant]
+
+
+def test_enveloppe_projets_to_notify_reads_the_prefetch(django_assert_num_queries):
+    enveloppe_projet = EnveloppeProjetFactory(status=ProjetStatus.ACCEPTED)
     projet = Projet.objects.get(pk=enveloppe_projet.projet_id)
 
     with django_assert_num_queries(0):
-        assert projet.enveloppe_projets_in_most_recent_campagne == [enveloppe_projet]
+        assert projet.enveloppe_projets_to_notify == [enveloppe_projet]
+        assert projet.status_to_notify == ProjetStatus.ACCEPTED
+        assert projet.has_programmed_dotation_to_notify

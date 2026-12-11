@@ -273,7 +273,7 @@ class DownloadMergedGeneratedDocumentsView(DetailView):
         return (
             Projet.objects.active()
             .for_user(self.request.user)
-            .with_at_least_one_treated_dotation()
+            .with_programmed_dotation_to_notify()
         )
 
     def get(self, request, *args, **kwargs):

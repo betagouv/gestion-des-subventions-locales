@@ -13,8 +13,8 @@ from gsl.projet.constants import ProjetStatus
 
 class GenerateDotationsDocumentsForm(DsfrBaseForm):
     """
-    Inline "1 - Générer" card on the notifications tab: one box per accepted
-    dotation, each with a modele selector + skip checkbox for the arrêté and
+    Inline "1 - Générer" card on the notifications tab: one box per programmed
+    enveloppe projet not notified yet, whatever its campagne, each with a modele selector + skip checkbox for the arrêté and
     for the lettre. Submitting (re)generates every non-skipped document,
     deleting and recreating it if it already exists.
     """
@@ -32,13 +32,14 @@ class GenerateDotationsDocumentsForm(DsfrBaseForm):
         super().__init__(*args, **kwargs)
         self.user = user
         self.treated_enveloppe_projets = list(
-            projet.enveloppeprojet_set.in_most_recent_campagne()
+            projet.enveloppeprojet_set.not_notified()
             .programmees()
-            .order_by("enveloppe__dotation")
+            .order_by("enveloppe__dotation", "enveloppe__annee")
         )
 
-        self.dotation_fields = {
-            ep.dotation: {
+        # Keyed by enveloppe projet: the same dotation may be on two campagnes.
+        self.enveloppe_projet_fields = {
+            ep.pk: {
                 "enveloppe_projet": ep,
                 "fields": DOTATION_STATUS_TO_DOCUMENT_FIELDS_CLASS[ep.status](
                     self, ep
@@ -50,7 +51,7 @@ class GenerateDotationsDocumentsForm(DsfrBaseForm):
     def clean(self):
         cleaned_data = super().clean()
         for ep in self.treated_enveloppe_projets:
-            for fields in self.dotation_fields[ep.dotation]["fields"].values():
+            for fields in self.enveloppe_projet_fields[ep.pk]["fields"].values():
                 modele_name = fields["modele"].name
                 skip_name = fields["skip"].name
                 if not cleaned_data.get(skip_name) and not cleaned_data.get(
@@ -67,7 +68,7 @@ class GenerateDotationsDocumentsForm(DsfrBaseForm):
         with_qr_code = not self.cleaned_data["hide_qr_code"]
         documents = []
         for ep in self.treated_enveloppe_projets:
-            for fields in self.dotation_fields[ep.dotation]["fields"].values():
+            for fields in self.enveloppe_projet_fields[ep.pk]["fields"].values():
                 if not self.cleaned_data[fields["skip"].name]:
                     documents.append(
                         self._generate_document(
@@ -137,7 +138,7 @@ class DotationDocumentFields:
         return widget_fields
 
     def _add_modele_field(self, document_type, perimetres):
-        name = f"modele_{document_type}_{self.dotation}"
+        name = f"modele_{document_type}_{self.enveloppe_projet.pk}"
         existing_document = self.enveloppe_projet.generated_document(document_type)
         self.form.fields[name] = forms.ModelChoiceField(
             queryset=ModeleDocument.objects.filter(
@@ -154,7 +155,7 @@ class DotationDocumentFields:
     def _add_skip_field(self, document_type, disabled: bool):
         # disabled=True both forces cleaned_data to the initial value (True),
         # ignoring whatever is posted, and renders the checkbox non-interactive.
-        name = f"skip_{document_type}_{self.dotation}"
+        name = f"skip_{document_type}_{self.enveloppe_projet.pk}"
         self.form.fields[name] = forms.BooleanField(
             required=False,
             label=f"Ne pas générer {document_type.article_name}",

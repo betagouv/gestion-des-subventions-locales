@@ -80,7 +80,7 @@ class GenerateDocumentsFragment(BaseProjetFragment):
         return (
             Projet.objects.active()
             .for_user(request.user)
-            .with_at_least_one_treated_dotation()
+            .with_programmed_dotation_to_notify()
             .not_totally_notified()
         )
 
@@ -108,13 +108,13 @@ class NotificationMessageFragment(BaseProjetFragment):
             **super().get_context(),
             "is_instructor": self.object.dossier_ds.is_instructeur(self.request.user),
             "enveloppe_projets_without_signed_document": list(
-                self.object.enveloppeprojet_set.for_campagne(
-                    self.object.most_recent_campagne
-                ).without_signed_document()
+                self.object.enveloppeprojet_set.not_notified().without_signed_document()
             ),
         }
 
     def on_valid(self):
+        # Once notified, no enveloppe projet is left to derive it from.
+        notified_status = self.object.status_to_notify
         try:
             self.form.save(user=self.request.user)
         except DsServiceException as e:
@@ -130,9 +130,7 @@ class NotificationMessageFragment(BaseProjetFragment):
             self.request,
             MATOMO_CATEGORY_NOTIFICATION,
             MATOMO_ACTION_ENVOI_DN,
-            NOTIFICATION_RESULT_TO_MATOMO_ACTION[
-                self.object.status_for(self.object.most_recent_campagne)
-            ],
+            NOTIFICATION_RESULT_TO_MATOMO_ACTION[notified_status],
         )
         return self.render_valid()
 

@@ -12,7 +12,8 @@ from gsl.projet.models import EnveloppeProjet
 class BaseNotifyLaunchForm(DsfrBaseForm, forms.Form):
     """
     Validates the trigger button POST: keeps the projets checked in the list
-    that are still notifiable for the campagne of their row.
+    that are still notifiable: on a row not notified yet, the projet is notified
+    for all its enveloppe projets not notified yet, whatever their campagne.
     """
 
     action: BulkAction
@@ -41,13 +42,10 @@ class BaseNotifyLaunchForm(DsfrBaseForm, forms.Form):
     @classmethod
     def applies_to(cls, enveloppe_projet) -> bool:
         projet = enveloppe_projet.projet
-        # Projet.notify() only knows its most recent campagne.
-        campagne = enveloppe_projet.enveloppe.annee
         return (
-            not projet.all_dotations_are_notified
-            and all(ep.is_treated for ep in projet.enveloppeprojet_set.all())
-            and campagne == projet.most_recent_campagne
-            and projet.status_for(campagne) in cls.notified_statuses
+            not enveloppe_projet.is_notified
+            and all(ep.is_treated for ep in projet.enveloppe_projets_to_notify)
+            and projet.status_to_notify in cls.notified_statuses
         )
 
     def clean_ids(self):
@@ -74,12 +72,11 @@ class NotifyAcceptedLaunchForm(BaseNotifyLaunchForm):
 
     @classmethod
     def applies_to(cls, enveloppe_projet) -> bool:
-        campagne = enveloppe_projet.enveloppe.annee
         projet = enveloppe_projet.projet
         return super().applies_to(enveloppe_projet) and all(
             ep.notification_status == NotificationStatus.TO_NOTIFY
-            for ep in projet.enveloppeprojet_set.all()
-            if ep.enveloppe.annee == campagne and ep.status == ProjetStatus.ACCEPTED
+            for ep in projet.enveloppe_projets_to_notify
+            if ep.status == ProjetStatus.ACCEPTED
         )
 
 
