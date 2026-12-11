@@ -86,6 +86,15 @@ class DossierSansPieceUpdateView(OpenHtmxModalMixin, UpdateView):
     def get_modal_id(self):
         return f"dossier-sans-piece-modal-{self.object.pk}"
 
+    def render_to_response(self, context, **response_kwargs):
+        if self.request.method == "POST":
+            # Errors are re-rendered inside the already opened modal: skip the
+            # synthetic opening click of OpenHtmxModalMixin, which would close it.
+            return super(OpenHtmxModalMixin, self).render_to_response(
+                context, **response_kwargs
+            )
+        return super().render_to_response(context, **response_kwargs)
+
     def form_valid(self, form):
         form.save()
         messages.success(

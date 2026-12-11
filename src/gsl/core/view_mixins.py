@@ -17,15 +17,9 @@ class SafeRedirectMixin:
 class OpenHtmxModalMixin:
     """
     Mixin to automatically open a DSFR modal after it has been swapped in the DOM by htmx.
-
-    The modal is opened by a synthetic click on its opener button, on GET only by
-    default: a POST usually re-renders content inside the already opened modal,
-    which that click would close. Set `open_modal_on_post` when a POST renders a
-    whole new (closed) <dialog> to open.
     """
 
     modal_id = None
-    open_modal_on_post = False
 
     def get_modal_id(self):
         return self.modal_id
@@ -37,11 +31,8 @@ class OpenHtmxModalMixin:
         return context
 
     def render_to_response(self, context, *args, **kwargs):
-        response = super().render_to_response(context, *args, **kwargs)
-        if self.request.method == "POST" and not self.open_modal_on_post:
-            return response
         return trigger_client_event(
-            response,
+            super().render_to_response(context, *args, **kwargs),
             "click",
             {"target": f"#{self.get_modal_id()}-button"},
             after="settle",
