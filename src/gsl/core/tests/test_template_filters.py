@@ -8,24 +8,36 @@ from gsl.core.templatetags.gsl_filters import (
 )
 
 
+class Cout(Column):
+    key = "cout"
+    label = "Coût"
+    sort_param = "cout"
+
+
+class Label(Column):
+    key = "label"
+    label = "Label"
+
+
+class DateDepot(Column):
+    key = "date"
+    label = "Date de dépôt"
+    sort_param = "date"
+
+
 @pytest.fixture
 def sortable_column():
-    return Column(key="cout", label="Coût", getter=lambda ctx: "", sort_param="cout")
+    return Cout()
 
 
 @pytest.fixture
 def non_sortable_column():
-    return Column(key="label", label="Label", getter=lambda ctx: "")
+    return Label()
 
 
 @pytest.fixture
 def columns(sortable_column):
-    return [
-        sortable_column,
-        Column(
-            key="date", label="Date de dépôt", getter=lambda ctx: "", sort_param="date"
-        ),
-    ]
+    return [sortable_column, DateDepot()]
 
 
 class TestActiveSortLabel:
