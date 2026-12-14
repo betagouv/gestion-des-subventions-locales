@@ -85,19 +85,6 @@ release-notes:
         -f target_commitish="$SHA" \
         --jq .body
 
-# Scalingo: SSH
-scalingo-django-ssh environment:
-    scalingo run --app gsl-{{environment}} bash
-
-# Scalingo: run Django command
-scalingo-django-command environment command:
-    scalingo run --app gsl-{{environment}} {{ if environment == "prod" { "--region osc-secnum-fr1" } else { "" } }} python manage.py {{command}}
-
-# Scalingo: login to Django shell
-scalingo-django-shell environment: (scalingo-django-command environment "shell")
-
-# Scalingo: copy a database of a review app from parent
-scalingo-load-review-app environment pr_number:
-    scalingo run --app gsl-{{environment}}-pr{{ pr_number }} "bash bin/copy_db.sh && python manage.py migrate"
+mod scalingo
 
 import? 'justfile.local'
