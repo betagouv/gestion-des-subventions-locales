@@ -17,17 +17,16 @@ from gsl.projet.constants import NotificationStatus
 
 
 class StickyPosition(Enum):
-    LEFT_1 = "left-1"
-    LEFT_2 = "left-2"
-    LEFT_3 = "left-3"
-    RIGHT_1 = "right-1"
-    RIGHT_2 = "right-2"
+    LEFT_1 = "gsl-projet-table__sticky-left-1"
+    LEFT_2 = "gsl-projet-table__sticky-left-2"
+    LEFT_3 = "gsl-projet-table__sticky-left-3"
+    RIGHT_1 = "gsl-projet-table__sticky-right-1"
+    RIGHT_2 = "gsl-projet-table__sticky-right-2"
 
 
 class TextAlign(Enum):
-    LEFT = "left"
-    RIGHT = "right"
-    CENTER = "center"
+    RIGHT = "gsl-money"
+    CENTER = "fr-cell--center"
 
 
 class ColumnWidth(Enum):
@@ -119,44 +118,15 @@ class Column:
         return f"gsl-col--{self.css_key}"
 
     @property
-    def sticky_class(self) -> str:
-        if self.sticky is None:
-            return ""
-        return f"gsl-projet-table__sticky-{self.sticky.value}"
-
-    @property
-    def align_class(self) -> str:
-        if self.text_align == TextAlign.RIGHT:
-            return "gsl-money"
-        if self.text_align == TextAlign.CENTER:
-            return "fr-cell--center"
-        return ""
-
-    @property
-    def width_class(self) -> str:
-        if self.width is None:
-            return ""
-        return self.width.value
-
-    @property
     def th_classes(self) -> str:
-        return " ".join(
-            filter(None, [self.css_class, self.sticky_class, self.width_class])
-        )
+        return self._classes(self.sticky, self.width)
 
     @property
     def td_classes(self) -> str:
-        return " ".join(
-            filter(
-                None,
-                [
-                    self.css_class,
-                    self.sticky_class,
-                    self.align_class,
-                    self.width_class,
-                ],
-            )
-        )
+        return self._classes(self.sticky, self.text_align, self.width)
+
+    def _classes(self, *styles: Optional[Enum]) -> str:
+        return " ".join([self.css_class, *(style.value for style in styles if style)])
 
 
 class MoneyColumn(Column):
