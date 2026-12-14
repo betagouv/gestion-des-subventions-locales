@@ -111,11 +111,6 @@ _STATUS_BADGE_CONFIGS = {
         "label": "Classé sans suite",
         "badge_class": "badge-projet-status__dismissed",
     },
-    "reported": {
-        "icon_class": "fr-icon-arrow-turn-back-line fr-icon--sm fr-mr-1v",
-        "label": "Reporté",
-        "badge_class": "fr-badge--green-menthe",
-    },
     "processing": {
         "label": "En traitement",
         "badge_class": "fr-badge--info fr-badge--no-icon",
@@ -148,7 +143,7 @@ def ui_status_badge(*args, **kwargs) -> dict:
     """
     ```python
     data_dict = {
-        "type": "accepted | refused | dismissed | reported | processing | to_generate | to_sign | to_notify | notified",
+        "type": "accepted | refused | dismissed | processing | to_generate | to_sign | to_notify | notified",
         "dotation": "(Optional) Dotation prefix, e.g. 'DETR' or 'DSIL'",
         "annee": "(Optional) Année suffix, e.g. '2026' or '2027'",
         "class": "(Optional) Extra CSS classes on the <span>",
