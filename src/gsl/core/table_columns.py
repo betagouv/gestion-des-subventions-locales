@@ -36,9 +36,6 @@ class ColumnWidth(Enum):
     MIN_180 = "gsl-col--180px-min"
 
 
-COMMON_CELL_TEMPLATE = "gsl_core/table_cells/_common_cell.html"
-
-
 @dataclass(frozen=True)
 class CellLink:
     fr_link: bool = False
@@ -73,7 +70,7 @@ class Column:
     # Dotted path resolved against the row context, as in a template
     path: Optional[str] = None
 
-    template_name: str = ""
+    template_name: str = "gsl_core/table_cells/_common_cell.html"
     link: Optional[CellLink] = None
     export: bool = True
     dotations: frozenset[Dotation] = frozenset(Dotation)
@@ -112,10 +109,6 @@ class Column:
 
     def other_dotation_value(self, context):
         return None
-
-    @property
-    def resolved_template_name(self) -> str:
-        return self.template_name or COMMON_CELL_TEMPLATE
 
     @property
     def css_key(self) -> str:
