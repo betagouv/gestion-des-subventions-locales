@@ -92,7 +92,6 @@ class Column:
     sticky: Optional[StickyPosition] = None
     aggregate_key: Optional[str] = None
     aggregate_id: Optional[str] = None
-    header_template_name: Optional[str] = None
     header_help_text: Optional[str] = None
 
     # Name of the `?order=` GET param (e.g., "date", "cout")
