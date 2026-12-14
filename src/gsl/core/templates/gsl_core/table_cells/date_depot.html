@@ -1,1 +1,3 @@
-{{ projet.dossier_ds.ds_date_depot|date:"d/m/Y" }}
+{% load gsl_filters %}
+{% column_cell_value column as date_depot %}
+{{ date_depot|date:"d/m/Y" }}

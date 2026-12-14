@@ -1,6 +1,8 @@
-{% if enveloppe_projet.documents_summary %}
+{% load gsl_filters %}
+{% column_cell_value column as documents %}
+{% if documents %}
     <ul>
-        {% for document in enveloppe_projet.documents_summary %}
+        {% for document in documents %}
             <li>{{ document }}</li>
         {% endfor %}
     </ul>

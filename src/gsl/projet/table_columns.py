@@ -1,112 +1,15 @@
 from django.utils.html import format_html
 
+from gsl.core import table_columns as core_columns
 from gsl.core.table_columns import (
-    COLUMN_ANNOTATIONS_CHAMP_LIBRE_1,
-    COLUMN_ANNOTATIONS_CHAMP_LIBRE_2,
-    COLUMN_ANNOTATIONS_CHAMP_LIBRE_3,
-    COLUMN_ARRONDISSEMENT,
-    COLUMN_BUDGET_VERT_DEMANDEUR,
-    COLUMN_BUDGET_VERT_INSTRUCTEUR,
-    COLUMN_COFINANCEMENTS,
-    COLUMN_COMMENT_1,
-    COLUMN_COMMENT_2,
-    COLUMN_COMMENT_3,
-    COLUMN_COMPLETED_DOSSIER,
-    COLUMN_CONTRACTUALISATION,
-    COLUMN_DATE_DEBUT_PROJET,
-    COLUMN_DATE_DEPOT,
-    COLUMN_DATE_FIN_PROJET,
-    COLUMN_DEMANDEUR,
-    COLUMN_DOTATIONS_SOLLICITEES,
-    COLUMN_EPCI,
-    COLUMN_INTITULE,
-    COLUMN_NOM_DEMANDEUR,
-    COLUMN_NOTIFICATION,
-    COLUMN_NUMERO_DN,
-    COLUMN_PRIORITY,
-    COLUMN_ZONAGE,
     Column,
     ColumnWidth,
+    MoneyColumn,
+    PercentColumn,
     StickyPosition,
     TextAlign,
-    get_categorie,
 )
-from gsl.core.templatetags.gsl_filters import euro_value, percent_value
-
-COLUMN_DOTATION = Column(
-    key="dotation",
-    label="Dotation",
-    getter=lambda ctx: ctx["enveloppe_projet"].dotation,
-    per_dotation=True,
-)
-
-COLUMN_COUT_TOTAL = Column(
-    key="cout_total",
-    label="Coût total du projet (€)",
-    getter=lambda ctx: euro_value(ctx["projet"].dossier_ds.finance_cout_total),
-    text_align=TextAlign.RIGHT,
-    aggregate_key="total_cost",
-    sort_param="cout",
-)
-
-COLUMN_MONTANT_SOLLICITE = Column(
-    key="montant_sollicite",
-    label="Montant sollicité (€)",
-    getter=lambda ctx: euro_value(ctx["projet"].dossier_ds.demande_montant),
-    text_align=TextAlign.RIGHT,
-    aggregate_key="total_amount_asked",
-    sort_param="montant_sollicite",
-)
-
-COLUMN_ASSIETTE = Column(
-    key="assiette",
-    label="Assiette (€)",
-    getter=lambda ctx: euro_value(ctx["enveloppe_projet"].assiette),
-    per_dotation=True,
-    text_align=TextAlign.RIGHT,
-    sort_param="assiette",
-)
-
-COLUMN_MONTANT_RETENU = Column(
-    key="montant_retenu",
-    label="Montant retenu (€)",
-    getter=lambda ctx: euro_value(ctx["enveloppe_projet"].montant_retenu),
-    per_dotation=True,
-    text_align=TextAlign.RIGHT,
-    aggregate_key="total_amount_granted",
-    sort_param="montant_retenu",
-)
-
-COLUMN_TAUX = Column(
-    key="taux",
-    label="Taux de subvention (%)",
-    getter=lambda ctx: percent_value(ctx["enveloppe_projet"].taux_retenu, 2),
-    per_dotation=True,
-    text_align=TextAlign.RIGHT,
-    header_help_text="Le taux de subvention est calculé en fonction de l'assiette (ou du coût total du projet si l'assiette n'est pas renseignée) et du montant retenu.",
-    width=ColumnWidth.MIN_105,
-    sort_param="taux",
-)
-
-COLUMN_CATEGORIE = Column(
-    key="categorie",
-    label="Catégorie d'opération",
-    getter=get_categorie,
-    max_3_lines=True,
-    per_dotation=True,
-    width=ColumnWidth.MIN_180,
-)
-
-
-def _get_projet_statut(context):
-    ep = context.get("enveloppe_projet")
-    if not ep:
-        return ""
-    return format_html(
-        '<span class="projet_status__{}">{}</span>',
-        ep.status,
-        _wrap_emoji(ep.get_status_display()),
-    )
+from gsl.projet.constants import ProjetStatus
 
 
 def _wrap_emoji(display_str):
@@ -114,47 +17,114 @@ def _wrap_emoji(display_str):
     return format_html('<span aria-hidden="true">{}</span> {}', emoji, text)
 
 
-COLUMN_STATUT = Column(
-    key="statut",
-    label="Statut",
-    getter=_get_projet_statut,
-    per_dotation=True,
-    sticky=StickyPosition.RIGHT_1,
-    width=ColumnWidth.MIN_140,
-    text_align=TextAlign.CENTER,
-)
+class Dotation(Column):
+    key = "dotation"
+    label = "Dotation"
+    path = "enveloppe_projet.dotation"
+    per_dotation = True
+
+
+class CoutTotal(MoneyColumn):
+    key = "cout_total"
+    label = "Coût total du projet (€)"
+    path = "projet.dossier_ds.finance_cout_total"
+    aggregate_key = "total_cost"
+    sort_param = "cout"
+
+
+class MontantSollicite(MoneyColumn):
+    key = "montant_sollicite"
+    label = "Montant sollicité (€)"
+    path = "projet.dossier_ds.demande_montant"
+    aggregate_key = "total_amount_asked"
+    sort_param = "montant_sollicite"
+
+
+class Assiette(MoneyColumn):
+    key = "assiette"
+    label = "Assiette (€)"
+    path = "enveloppe_projet.assiette"
+    per_dotation = True
+    sort_param = "assiette"
+
+
+class MontantRetenu(MoneyColumn):
+    key = "montant_retenu"
+    label = "Montant retenu (€)"
+    path = "enveloppe_projet.montant_retenu"
+    per_dotation = True
+    aggregate_key = "total_amount_granted"
+    sort_param = "montant_retenu"
+
+
+class Taux(PercentColumn):
+    key = "taux"
+    label = "Taux de subvention (%)"
+    path = "enveloppe_projet.taux_retenu"
+    per_dotation = True
+    header_help_text = "Le taux de subvention est calculé en fonction de l'assiette (ou du coût total du projet si l'assiette n'est pas renseignée) et du montant retenu."
+    width = ColumnWidth.MIN_105
+    sort_param = "taux"
+
+
+class Categorie(core_columns.Categorie):
+    per_dotation = True
+    width = ColumnWidth.MIN_180
+
+
+class Statut(Column):
+    key = "statut"
+    label = "Statut"
+    per_dotation = True
+    sticky = StickyPosition.RIGHT_1
+    width = ColumnWidth.MIN_140
+    text_align = TextAlign.CENTER
+
+    def value(self, context):
+        ep = context.get("enveloppe_projet")
+        return ProjetStatus(ep.status) if ep else None
+
+    def format(self, value):
+        if not value:
+            return ""
+        return format_html(
+            '<span class="projet_status__{}">{}</span>',
+            value.value,
+            _wrap_emoji(value.label),
+        )
+
 
 PROJET_TABLE_COLUMNS = (
-    COLUMN_DATE_DEPOT,
-    COLUMN_INTITULE,
-    COLUMN_NUMERO_DN,
-    COLUMN_DEMANDEUR,
-    COLUMN_ARRONDISSEMENT,
-    COLUMN_EPCI,
-    COLUMN_NOM_DEMANDEUR,
-    COLUMN_DOTATIONS_SOLLICITEES,
-    COLUMN_DATE_DEBUT_PROJET,
-    COLUMN_DATE_FIN_PROJET,
-    COLUMN_BUDGET_VERT_DEMANDEUR,
-    COLUMN_BUDGET_VERT_INSTRUCTEUR,
-    COLUMN_COFINANCEMENTS,
-    COLUMN_ZONAGE,
-    COLUMN_CONTRACTUALISATION,
-    COLUMN_DOTATION,
-    COLUMN_COUT_TOTAL,
-    COLUMN_MONTANT_SOLLICITE,
-    COLUMN_ASSIETTE,
-    COLUMN_MONTANT_RETENU,
-    COLUMN_TAUX,
-    COLUMN_CATEGORIE,
-    COLUMN_COMPLETED_DOSSIER,
-    COLUMN_PRIORITY,
-    COLUMN_COMMENT_1,
-    COLUMN_COMMENT_2,
-    COLUMN_COMMENT_3,
-    COLUMN_ANNOTATIONS_CHAMP_LIBRE_1,
-    COLUMN_ANNOTATIONS_CHAMP_LIBRE_2,
-    COLUMN_ANNOTATIONS_CHAMP_LIBRE_3,
-    COLUMN_STATUT,
-    COLUMN_NOTIFICATION,
+    core_columns.DateDepot(),
+    core_columns.Intitule(),
+    core_columns.NumeroDn(),
+    core_columns.Demandeur(),
+    core_columns.Arrondissement(),
+    core_columns.Epci(),
+    core_columns.NomDemandeur(),
+    core_columns.DotationsSollicitees(),
+    core_columns.DateDebutProjet(),
+    core_columns.DateFinProjet(),
+    core_columns.BudgetVertDemandeur(),
+    core_columns.BudgetVertInstructeur(),
+    core_columns.Cofinancements(),
+    core_columns.Zonage(),
+    core_columns.Contractualisation(),
+    Dotation(),
+    CoutTotal(),
+    MontantSollicite(),
+    Assiette(),
+    MontantRetenu(),
+    Taux(),
+    Categorie(),
+    core_columns.CompletedDossier(),
+    core_columns.Priority(),
+    core_columns.Comment1(),
+    core_columns.Comment2(),
+    core_columns.Comment3(),
+    core_columns.AnnotationsChampLibre1(),
+    core_columns.AnnotationsChampLibre2(),
+    core_columns.AnnotationsChampLibre3(),
+    Statut(),
+    core_columns.Notification(),
 )
