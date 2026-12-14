@@ -126,9 +126,9 @@ This matches what CI does on pull requests (see `.github/workflows/django.yml`).
 
 Scalingo utilities via `just`:
 ```bash
-just scalingo-django-command <env> <command>      # Run Django command
-just scalingo-django-shell <env>                  # Open Django shell
-just scalingo-django-ssh <env>                    # SSH access
+just scalingo command <env> <command>             # Run Django command
+just scalingo shell <env>                         # Open Django shell
+just scalingo ssh <env>                           # SSH access
 ```
 
 ### Git Workflow
