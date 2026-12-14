@@ -51,6 +51,8 @@ TYPE_MONTANT_LABELS = {
 }
 
 TYPES_MONTANT_PAYE = ("0250", "0260")
+TYPE_MONTANT_REDUCTION = "0200"
+TYPE_MONTANT_AJUSTEMENT = "0500"
 
 
 # No id in the source, so let's compose one.
