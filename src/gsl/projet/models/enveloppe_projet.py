@@ -778,6 +778,14 @@ class EnveloppeProjet(BaseModel):
         """Creates the same dotation on the next campagne, in processing, without the
         avis of the commission. The dossier goes back to instruction on DN, whose
         sync would otherwise close the new dotation again."""
+        nouveau = self.report_without_ds(actor=user)
+        nouveau.repasser_le_dossier_en_instruction(user)
+        return nouveau
+
+    @transaction.atomic
+    def report_without_ds(self, actor: Collegue | None = None) -> "EnveloppeProjet":
+        """This one stays as it is on its campagne, and the same dotation is created
+        on the next campagne, in processing. No DN call."""
         from gsl.simulation.models import SimulationProjet
 
         nouveau = EnveloppeProjet.objects.create(
@@ -789,13 +797,14 @@ class EnveloppeProjet(BaseModel):
         ProjetAction.objects.create(
             projet=self.projet,
             action_type=ProjetAction.TYPE_REPORT,
-            actor=user,
-            source=ProjetAction.SOURCE_TURGOT,
+            actor=actor,
+            source=ProjetAction.SOURCE_TURGOT
+            if actor is not None
+            else ProjetAction.SOURCE_DN,
             dotation=self.dotation,
             enveloppe=nouveau.enveloppe,
             details=str(self.enveloppe.annee),
         )
-        nouveau.repasser_le_dossier_en_instruction(user)
         return nouveau
 
     @transaction.atomic
