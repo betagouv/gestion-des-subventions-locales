@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from functools import cached_property
 from typing import Optional
 
@@ -16,7 +16,7 @@ from gsl.core.templatetags.gsl_filters import (
 from gsl.projet.constants import NotificationStatus
 
 
-class StickyPosition(Enum):
+class StickyPosition(StrEnum):
     LEFT_1 = "gsl-projet-table__sticky-left-1"
     LEFT_2 = "gsl-projet-table__sticky-left-2"
     LEFT_3 = "gsl-projet-table__sticky-left-3"
@@ -24,12 +24,12 @@ class StickyPosition(Enum):
     RIGHT_2 = "gsl-projet-table__sticky-right-2"
 
 
-class TextAlign(Enum):
+class TextAlign(StrEnum):
     RIGHT = "gsl-money"
     CENTER = "fr-cell--center"
 
 
-class ColumnWidth(Enum):
+class ColumnWidth(StrEnum):
     MIN_105 = "gsl-col--105px-min"
     MIN_140 = "gsl-col--140px-min"
     MIN_180 = "gsl-col--180px-min"
@@ -86,6 +86,7 @@ class Column:
     displayed_by_default: bool = True
 
     sticky: Optional[StickyPosition] = None
+    td_class: Optional[str] = None
     aggregate_key: Optional[str] = None
     aggregate_id: Optional[str] = None
     header_help_text: Optional[str] = None
@@ -123,10 +124,12 @@ class Column:
 
     @property
     def td_classes(self) -> str:
-        return self._classes(self.sticky, self.text_align, self.width)
+        return self._classes(self.sticky, self.text_align, self.width, self.td_class)
 
-    def _classes(self, *styles: Optional[Enum]) -> str:
-        return " ".join([self.css_class, *(style.value for style in styles if style)])
+    def _classes(self, *classes) -> str:
+        return " ".join(
+            str(css_class) for css_class in (self.css_class, *classes) if css_class
+        )
 
 
 class MoneyColumn(Column):
@@ -218,9 +221,7 @@ class Notification(Column):
     key = "notification"
     label = "Notification"
     template_name = "gsl_core/table_cells/notification.html"
-    per_dotation = True
     sticky = StickyPosition.RIGHT_2
-    text_align = TextAlign.CENTER
 
     def value(self, context):
         status = context["enveloppe_projet"].notification_status
