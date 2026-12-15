@@ -17,11 +17,15 @@ def _wrap_emoji(display_str):
     return format_html('<span aria-hidden="true">{}</span> {}', emoji, text)
 
 
-class Dotation(Column):
+class PerDotationMixin:
+    per_dotation = True
+    td_class = "gsl-projet-table__cell--dotation"
+
+
+class Dotation(PerDotationMixin, Column):
     key = "dotation"
     label = "Dotation"
     path = "enveloppe_projet.dotation"
-    per_dotation = True
 
 
 class CoutTotal(MoneyColumn):
@@ -40,28 +44,33 @@ class MontantSollicite(MoneyColumn):
     sort_param = "montant_sollicite"
 
 
-class Assiette(MoneyColumn):
+class Assiette(PerDotationMixin, MoneyColumn):
     key = "assiette"
     label = "Assiette (€)"
     path = "enveloppe_projet.assiette"
-    per_dotation = True
     sort_param = "assiette"
 
 
-class MontantRetenu(MoneyColumn):
+class MontantRetenu(PerDotationMixin, MoneyColumn):
     key = "montant_retenu"
     label = "Montant retenu (€)"
     path = "enveloppe_projet.montant_retenu"
-    per_dotation = True
     aggregate_key = "total_amount_granted"
     sort_param = "montant_retenu"
 
+    def format(self, value):
+        if value is None:
+            return super().format(value)
+        return format_html(
+            '<div class="gsl-projet-table__montant-retenu">{}</div>',
+            super().format(value),
+        )
 
-class Taux(PercentColumn):
+
+class Taux(PerDotationMixin, PercentColumn):
     key = "taux"
     label = "Taux de subvention (%)"
     path = "enveloppe_projet.taux_retenu"
-    per_dotation = True
     header_help_text = "Le taux de subvention est calculé en fonction de l'assiette (ou du coût total du projet si l'assiette n'est pas renseignée) et du montant retenu."
     width = ColumnWidth.MIN_105
     sort_param = "taux"
@@ -72,10 +81,10 @@ class Categorie(core_columns.Categorie):
     width = ColumnWidth.MIN_180
 
 
-class Statut(Column):
+class Statut(PerDotationMixin, Column):
     key = "statut"
     label = "Statut"
-    per_dotation = True
+    td_class = f"{PerDotationMixin.td_class} gsl-nowrap"
     sticky = StickyPosition.RIGHT_1
     width = ColumnWidth.MIN_140
     text_align = TextAlign.CENTER
@@ -92,6 +101,10 @@ class Statut(Column):
             value.value,
             _wrap_emoji(value.label),
         )
+
+
+class Notification(PerDotationMixin, core_columns.Notification):
+    text_align = TextAlign.CENTER
 
 
 PROJET_TABLE_COLUMNS = (
@@ -126,5 +139,5 @@ PROJET_TABLE_COLUMNS = (
     core_columns.AnnotationsChampLibre2(),
     core_columns.AnnotationsChampLibre3(),
     Statut(),
-    core_columns.Notification(),
+    Notification(),
 )

@@ -121,10 +121,7 @@
                                                 </div>
                                             </td>
                                             {% for column in columns %}
-                                                <td class="{{ column.td_classes }}"
-                                                    {% if column.key == "documents" %} id="pp-documents-cell-{{ enveloppe_projet.id }}"{% endif %}>
-                                                    {% include column.template_name %}
-                                                </td>
+                                                <td class="{{ column.td_classes }}">{% include column.template_name %}</td>
                                             {% endfor %}
                                         </tr>
                                         {% include "gsl_programmation/table_cells/_other_dotation_row.html" %}

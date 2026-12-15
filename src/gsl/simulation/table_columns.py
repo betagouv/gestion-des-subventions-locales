@@ -101,6 +101,7 @@ class Statut(Column):
     path = "simu.get_status_display"
     template_name = "gsl_simulation/table_cells/statut.html"
     sticky = StickyPosition.RIGHT_1
+    td_class = "gsl-projet-table__cell--status"
     width = ColumnWidth.MIN_180
 
     def other_dotation_value(self, context):
@@ -114,8 +115,6 @@ class Statut(Column):
 
 
 class Notification(core_columns.Notification):
-    per_dotation = False
-    text_align = None
     sort_param = "notification"
 
     def other_dotation_value(self, context):
