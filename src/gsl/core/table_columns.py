@@ -79,7 +79,6 @@ class Column:
 
     text_align: Optional[TextAlign] = None
     max_3_lines: bool = False
-    linebreaks: bool = False
     width: Optional[ColumnWidth] = None
 
     hideable: bool = True
@@ -166,9 +165,8 @@ class ListColumn(Column):
 
 
 class LongTextColumn(Column):
+    template_name = "gsl_core/table_cells/_long_text_cell.html"
     displayed_by_default = False
-    max_3_lines = True
-    linebreaks = True
 
 
 class DashIfEmptyMixin:
