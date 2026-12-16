@@ -9,7 +9,7 @@ from gsl.core.tests.factories import (
 )
 from gsl.programmation.tests.factories import DetrEnveloppeFactory
 
-from ..table_columns import SIMULATION_TABLE_COLUMNS
+from ..table_columns import columns_for_dotation
 from .factories import SimulationFactory
 
 
@@ -59,7 +59,7 @@ def test_post_valid_columns_visibility(client_in_perimetre, simulation):
     simulation.refresh_from_db()
     assert simulation.columns_visibility == {
         column.css_key: column.css_key == "demandeur"
-        for column in SIMULATION_TABLE_COLUMNS
+        for column in columns_for_dotation(simulation.dotation)
         if column.hideable
     }
 

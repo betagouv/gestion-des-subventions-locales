@@ -181,6 +181,14 @@ SIMULATION_TABLE_COLUMNS = (
     core_columns.AnnotationsChampLibre1(),
     core_columns.AnnotationsChampLibre2(),
     core_columns.AnnotationsChampLibre3(),
+    core_columns.SeuilCommissionDetr(),
+    core_columns.AvisCommissionDetr(),
     Statut(),
     Notification(),
 )
+
+
+def columns_for_dotation(dotation):
+    return tuple(
+        column for column in SIMULATION_TABLE_COLUMNS if dotation in column.dotations
+    )
