@@ -1,6 +1,7 @@
 import logging
 
 from django.db import transaction
+from django.utils import timezone
 
 from dn.sync.models import Dossier, Dotation
 from gsl.historique.models import ProjetAction
@@ -235,7 +236,16 @@ class EnveloppeProjetService:
                 continue
             # Programmed in Turgot after DN reopened the instruction: so Turgot status
             # wins, nothing to undo.
-            if ep.date_programmation > ep.dossier_ds.ds_date_passage_en_instruction:
+            date_retour = ep.dossier_ds.ds_date_passage_en_instruction
+            if ep.date_programmation > date_retour:
+                continue
+            # Back to instruction once its campagne is over: a refused or dismissed
+            # dotation is reported on the next campagne, its decision is kept.
+            if (
+                ep.status in ProjetStatus.NEGATIVE
+                and timezone.localtime(date_retour).year > ep.enveloppe.annee
+            ):
+                ep.report_without_ds()
                 continue
             ep.set_back_status_to_processing_without_ds()
 

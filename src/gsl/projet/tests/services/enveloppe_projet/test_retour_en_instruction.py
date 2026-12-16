@@ -12,6 +12,7 @@ from dn.sync.models import Dossier, Dotation
 from dn.sync.services import DsService
 from dn.sync.tests.factories import ProfileFactory
 from gsl.core.tests.factories import CollegueFactory
+from gsl.historique.models import ProjetAction
 from gsl.programmation.tests.factories import (
     DetrEnveloppeFactory,
     DsilEnveloppeFactory,
@@ -148,6 +149,98 @@ def test_retour_en_instruction_depuis_dn_reopens_every_programmed_dotation(
         assert courante.date_programmation is None
         # A programmed one is replaced, and kept as history.
         assert (courante != ancienne) is (ancienne.status in ProjetStatus.FINAL)
+
+
+@pytest.mark.parametrize("status", ProjetStatus.NEGATIVE)
+@freeze_time("2027-01-15")
+def test_retour_en_instruction_depuis_dn_after_its_campagne_reports_the_dotation(
+    status,
+):
+    projet, _detr, dsil = _projet_notifie_sur_dn(
+        Dossier.State.EN_INSTRUCTION,
+        status,
+        datetime(2026, 6, 1, tzinfo=UTC),
+        DATE_TRAITEMENT,
+    )
+    projet.dossier_ds.ds_date_passage_en_instruction = datetime.fromisoformat(
+        "2027-01-01T00:30:00+01:00"
+    )
+    projet.dossier_ds.save()
+
+    synchroniser(projet)
+
+    # The decision of the closed campagne is kept as it is.
+    dsil.refresh_from_db()
+    assert dsil.is_courant
+    assert dsil.status == status
+    assert dsil.enveloppe.annee == 2026
+    assert dsil.notified_at == DATE_TRAITEMENT
+
+    reportee = EnveloppeProjet.objects.get(
+        projet=projet, enveloppe__dotation=Dotation.DSIL, enveloppe__annee=2027
+    )
+    assert reportee.status == ProjetStatus.PROCESSING
+    assert reportee.assiette == dsil.assiette
+    action = ProjetAction.objects.get(
+        projet=projet, action_type=ProjetAction.TYPE_REPORT
+    )
+    assert action.source == ProjetAction.SOURCE_DN
+    assert action.actor is None
+    assert action.dotation == Dotation.DSIL
+    assert action.details == "2026"
+
+    # A later sync does not report it again.
+    synchroniser(projet)
+    assert (
+        EnveloppeProjet.objects.filter(
+            projet=projet, enveloppe__dotation=Dotation.DSIL
+        ).count()
+        == 2
+    )
+
+
+@freeze_time("2027-01-15")
+def test_retour_en_instruction_depuis_dn_after_its_campagne_reopens_an_accepted_dotation():
+    projet, detr, _dsil = _projet_notifie_sur_dn(
+        Dossier.State.EN_INSTRUCTION,
+        ProjetStatus.ACCEPTED,
+        datetime(2026, 6, 1, tzinfo=UTC),
+        DATE_TRAITEMENT,
+    )
+    projet.dossier_ds.ds_date_passage_en_instruction = datetime(2027, 1, 10, tzinfo=UTC)
+    projet.dossier_ds.save()
+
+    synchroniser(projet)
+
+    courante = _courante(projet, Dotation.DETR)
+    assert courante != detr
+    assert courante.status == ProjetStatus.PROCESSING
+    assert courante.enveloppe.annee == 2026
+    assert not ProjetAction.objects.filter(
+        projet=projet, action_type=ProjetAction.TYPE_REPORT
+    ).exists()
+
+
+@freeze_time("2027-01-15")
+def test_retour_en_instruction_depuis_dn_on_31_december_reopens_the_dotation():
+    """The 31st of December still belongs to its campagne."""
+    projet, _detr, dsil = _projet_notifie_sur_dn(
+        Dossier.State.EN_INSTRUCTION,
+        ProjetStatus.REFUSED,
+        datetime(2026, 6, 1, tzinfo=UTC),
+        DATE_TRAITEMENT,
+    )
+    projet.dossier_ds.ds_date_passage_en_instruction = datetime.fromisoformat(
+        "2026-12-31T23:30:00+01:00"
+    )
+    projet.dossier_ds.save()
+
+    synchroniser(projet)
+
+    courante = _courante(projet, Dotation.DSIL)
+    assert courante != dsil
+    assert courante.status == ProjetStatus.PROCESSING
+    assert courante.enveloppe.annee == 2026
 
 
 # -- helpers --
