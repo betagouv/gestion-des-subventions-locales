@@ -178,9 +178,10 @@ class EnveloppeProjetForm(ModelForm, DsfrBaseForm):
     ]
 
     detr_avis_commission = forms.ChoiceField(
-        label="L'avis de la commission est-il positif ?",
+        label="Avis de la commission",
         choices=DETR_AVIS_CHOICES,
         required=False,
+        template_name="includes/forms/fields/avis_commission.html",
     )
 
     def clean_detr_avis_commission(self):
@@ -247,6 +248,8 @@ class DotationCardForm(EnveloppeProjetForm):
     and, for a DETR one reaching the threshold, the commission avis. An accepted one
     also gets its montant, both sent to its simulations and to the DN annotations."""
 
+    template_name = "includes/forms/_dotation_card_fields.html"
+
     annee = forms.TypedChoiceField(
         label="Année de traitement",
         coerce=int,
@@ -277,6 +280,8 @@ class DotationCardForm(EnveloppeProjetForm):
             }
         ),
     )
+
+    field_order = ["annee", "detr_avis_commission", "assiette", "montant"]
 
     class Meta:
         model = EnveloppeProjet
