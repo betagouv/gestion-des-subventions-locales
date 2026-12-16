@@ -276,12 +276,10 @@ class Categorie(Column):
         return _categorie_for_enveloppe_projet(context["other_dotation"])
 
 
-class DateDepot(Column):
+class DateDepot(DateColumn):
     key = "date_depot"
     label = "Date de dépôt"
-    template_name = "gsl_core/table_cells/date_depot.html"
     sticky = StickyPosition.LEFT_1
-    text_align = TextAlign.CENTER
     sort_param = "date"
 
     def value(self, context):
