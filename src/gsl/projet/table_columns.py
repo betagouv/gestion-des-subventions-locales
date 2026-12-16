@@ -2,6 +2,7 @@ from django.utils.html import format_html
 
 from gsl.core import table_columns as core_columns
 from gsl.core.table_columns import (
+    ChoiceColumn,
     Column,
     ColumnWidth,
     MoneyColumn,
@@ -58,12 +59,12 @@ class MontantRetenu(PerDotationMixin, MoneyColumn):
     aggregate_key = "total_amount_granted"
     sort_param = "montant_retenu"
 
-    def format(self, value):
+    def to_html(self, value):
         if value is None:
-            return super().format(value)
+            return super().to_html(value)
         return format_html(
             '<div class="gsl-projet-table__montant-retenu">{}</div>',
-            super().format(value),
+            super().to_html(value),
         )
 
 
@@ -81,7 +82,7 @@ class Categorie(core_columns.Categorie):
     width = ColumnWidth.MIN_180
 
 
-class Statut(PerDotationMixin, Column):
+class Statut(PerDotationMixin, ChoiceColumn):
     key = "statut"
     label = "Statut"
     td_class = f"{PerDotationMixin.td_class} gsl-nowrap"
@@ -93,7 +94,7 @@ class Statut(PerDotationMixin, Column):
         ep = context.get("enveloppe_projet")
         return ProjetStatus(ep.status) if ep else None
 
-    def format(self, value):
+    def to_html(self, value):
         if not value:
             return ""
         return format_html(

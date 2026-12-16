@@ -1,5 +1,6 @@
 from datetime import date
 
+import tablib
 from django.db.models import Prefetch
 from django.http import HttpResponse, QueryDict
 from django.shortcuts import redirect
@@ -36,12 +37,15 @@ from ..models import (
     Simulation,
     SimulationProjet,
 )
-from ..resources import (
-    DetrSimulationProjetResource,
-    DsilSimulationProjetResource,
-)
 from ..table_columns import SIMULATION_TABLE_COLUMNS
 from .bulk_status_views import BulkStatusWizard
+
+EXPORT_CONTENT_TYPES = {
+    "xls": "application/vnd.ms-excel",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "csv": "text/csv",
+    "ods": "application/vnd.oasis.opendocument.spreadsheet",
+}
 
 
 class SimulationListView(ListView):
@@ -149,7 +153,7 @@ class SimulationDetailView(FilterSkiplinksMixin, SingleObjectMixin, FilterView):
                 "current_order": self.request.GET.get("order", ""),
                 "columns": SIMULATION_TABLE_COLUMNS,
                 "aggregates": aggregates,
-                "export_types": FilteredProjetsExportView.EXPORT_TYPES,
+                "export_types": list(EXPORT_CONTENT_TYPES),
                 "matomo_category_simulation": MATOMO_CATEGORY_SIMULATION,
                 "matomo_action_export": MATOMO_ACTION_EXPORT,
             }
@@ -298,68 +302,41 @@ class SimulationColumnsVisibilityView(NoFeedbackHtmxFormViewMixin, UpdateView):
 
 
 class FilteredProjetsExportView(SimulationDetailView):
-    XLS = "xls"
-    XLSX = "xlsx"
-    CSV = "csv"
-    ODS = "ods"
-    EXPORT_TYPES = [XLS, XLSX, CSV, ODS]
-    EXPORT_TYPE_TO_CONTENT_TYPE = {
-        XLS: "application/vnd.ms-excel",
-        XLSX: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        CSV: "text/csv",
-        ODS: "application/vnd.oasis.opendocument.spreadsheet",
-    }
-
-    def get_projet_queryset(self):
-        return self.get_filterset(self.filterset_class).qs
-
     def get(self, request, *args, **kwargs):
-        export_type = self.kwargs.get("type")
-        if export_type not in self.EXPORT_TYPES:
+        export_type = self.kwargs["type"]
+        if export_type not in EXPORT_CONTENT_TYPES:
             return HttpResponse("Invalid export type", status=400)
 
         self.object = self.get_object()
-        queryset = self.get_projet_queryset()
-        simu_projet_qs = (
-            SimulationProjet.objects.active()
-            .filter(simulation=self.object, enveloppe_projet__projet__in=queryset)
-            .select_related(
-                "enveloppe_projet",
-                "enveloppe_projet__projet",
-                "enveloppe_projet__projet__dossier_ds",
-                "enveloppe_projet__projet__dossier_ds__ds_demandeur",
-            )
-            .prefetch_related(
-                "enveloppe_projet__projet__enveloppeprojet_set",
-                "enveloppe_projet__projet__dossier_ds__demande_categorie_detr",
-                "enveloppe_projet__projet__dossier_ds__demande_categorie_dsil",
-                "enveloppe_projet__projet__dossier_ds__porteur_de_projet_arrondissement",
-            )
+        requested = set(request.GET.getlist("columns"))
+        columns = [
+            column
+            for column in SIMULATION_TABLE_COLUMNS
+            if not column.hideable or column.css_key in requested
+        ]
+        dataset = tablib.Dataset(headers=[column.label for column in columns])
+        for context in self._row_contexts():
+            row = [column.to_export(column.value(context)) for column in columns]
+            dataset.append(row)
+        # Spreadsheet apps would run user-typed text starting with "=" as a formula.
+        options = {"escape": True} if export_type == "xlsx" else {}
+        export_data = dataset.export(export_type, **options)
+
+        response = HttpResponse(
+            export_data, content_type=EXPORT_CONTENT_TYPES[export_type]
         )
-
-        resource = (
-            DsilSimulationProjetResource(export_format=export_type)
-            if self.object.dotation == Dotation.DSIL
-            else DetrSimulationProjetResource(export_format=export_type)
-        )
-        dataset = resource.export(simu_projet_qs)
-
-        headers_to_remove = resource.get_headers_to_remove(
-            self.object.columns_visibility
-        )
-        for header in headers_to_remove:
-            del dataset[header]
-
-        if export_type == self.CSV:
-            export_data = dataset.export("csv", delimiter=";")
-        else:
-            export_data = dataset.export(export_type)
-        content_type = self.EXPORT_TYPE_TO_CONTENT_TYPE[export_type]
-
-        response = HttpResponse(export_data, content_type=content_type)
         response["Content-Disposition"] = (
             f'attachment; filename="{date.today().strftime("%Y-%m-%d")} simulation {self.object.title}.{export_type}"'
         )
         self.object.downloaded_at = timezone.now()
         self.object.save(update_fields=["downloaded_at"])
         return response
+
+    def _row_contexts(self):
+        for projet in self.get_filterset(self.filterset_class).qs:
+            enveloppe_projet = projet.enveloppe_projet[0]
+            yield {
+                "projet": projet,
+                "enveloppe_projet": enveloppe_projet,
+                "simu": enveloppe_projet.simu[0],
+            }

@@ -99,7 +99,7 @@ class Statut(Column):
     sticky = StickyPosition.RIGHT_1
     text_align = TextAlign.CENTER
 
-    def format(self, value):
+    def to_html(self, value):
         return _wrap_emoji(value)
 
     def other_dotation_value(self, context):

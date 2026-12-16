@@ -225,7 +225,7 @@ def column_link_url(context, column):
 
 @register.simple_tag(takes_context=True)
 def column_cell_value(context, column):
-    return column.format(column.value(context))
+    return column.to_html(column.value(context))
 
 
 @register.simple_tag(takes_context=True)
