@@ -3,7 +3,14 @@
     {% if editing %}
         <form hx-post="{% url 'fragment:gsl_projet:dotation_card_form' enveloppe_projet.pk %}">
             {% csrf_token %}
-            {% include "includes/forms/_dotation_card_fields.html" %}
+            {% if enveloppe_projet.status == "accepted" and enveloppe_projet.is_notified %}
+                <div class="fr-alert fr-alert--warning fr-alert--sm fr-mb-2w">
+                    <p>
+                        Cette dotation a déjà été notifiée : une modification de l'assiette ou du montant met à jour les annotations sur Démarche Numérique, mais pas l'arrêté ni la lettre de notification déjà signés.
+                    </p>
+                </div>
+            {% endif %}
+            {{ form }}
             <ul class="fr-btns-group fr-btns-group--inline fr-btns-group--sm fr-btns-group--icon-left">
                 <li>
                     <button class="fr-btn fr-btn--secondary fr-icon-save-3-fill" type="submit">Enregistrer</button>

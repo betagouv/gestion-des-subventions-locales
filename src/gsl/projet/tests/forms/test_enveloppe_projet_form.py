@@ -30,7 +30,7 @@ def test_enveloppe_projet_form_fields(enveloppe_projet):
         (True, "Oui"),
         (False, "Non"),
     ]
-    assert avis_field.label == "L'avis de la commission est-il positif ?"
+    assert avis_field.label == "Avis de la commission"
 
 
 @pytest.mark.django_db

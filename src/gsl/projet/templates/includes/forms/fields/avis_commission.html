@@ -1,0 +1,14 @@
+{# The commission avis select, inline with its label. #}
+<div class="fr-select-group{% if field.errors %} fr-select-group--error{% endif %}">
+    <div class="fr-grid-row fr-grid-row--middle">
+        <label class="fr-label fr-col-auto fr-mr-2w" for="{{ field.id_for_label }}">
+            <span class="fr-icon-team-fill blue-color fr-mr-1w" aria-hidden="true"></span>{{ field.label }}
+        </label>
+        <div class="fr-col-auto">{{ field }}</div>
+    </div>
+    {% if field.errors %}
+        <div class="fr-messages-group" aria-live="polite">
+            {% for error in field.errors %}<p class="fr-message fr-message--error">{{ error }}</p>{% endfor %}
+        </div>
+    {% endif %}
+</div>
