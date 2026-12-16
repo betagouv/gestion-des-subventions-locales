@@ -17,19 +17,6 @@ from gsl.projet.utils.utils import compute_taux
 logger = logging.getLogger(__name__)
 
 
-def validate_columns_visibility(value):
-    from .table_columns import SIMULATION_TABLE_COLUMNS
-
-    if not isinstance(value, dict):
-        raise ValidationError("La valeur doit être un objet JSON.")
-    valid_keys = {col.css_key for col in SIMULATION_TABLE_COLUMNS if col.hideable}
-    for key, val in value.items():
-        if key not in valid_keys:
-            raise ValidationError(f"Clé de colonne inconnue : {key}")
-        if not isinstance(val, bool):
-            raise ValidationError(f"La valeur pour '{key}' doit être un booléen.")
-
-
 class SimulationQuerySet(models.QuerySet):
     def containing_perimetre(self, perimetre: Perimetre):
         ancestors_qs = perimetre.ancestors()
@@ -73,7 +60,6 @@ class Simulation(BaseModel):
         null=True,
         blank=True,
         default=None,
-        validators=[validate_columns_visibility],
     )
     filters = models.JSONField(
         verbose_name="Filtres appliqués",

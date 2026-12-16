@@ -1,0 +1,3 @@
+{% load gsl_filters %}
+{% column_cell_value column as cell_value %}
+<span class="max-3-lines" title="{{ cell_value }}">{{ cell_value|linebreaks }}</span>

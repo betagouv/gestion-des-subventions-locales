@@ -71,7 +71,6 @@ class Column:
 
     template_name: str = "gsl_core/table_cells/_common_cell.html"
     link: Optional[CellLink] = None
-    export: bool = True
     dotations: frozenset[Dotation] = frozenset(Dotation)
 
     # The row template loops over the projet's enveloppe_projets
@@ -100,7 +99,10 @@ class Column:
     def value(self, context):
         return self._variable.resolve(context)
 
-    def format(self, value):
+    def to_html(self, value):
+        return value
+
+    def to_export(self, value):
         return value
 
     def link_url(self, context) -> Optional[str]:
@@ -135,7 +137,7 @@ class MoneyColumn(Column):
     decimals = 0
     text_align = TextAlign.RIGHT
 
-    def format(self, value):
+    def to_html(self, value):
         return euro_value(value, self.decimals)
 
 
@@ -143,14 +145,18 @@ class PercentColumn(Column):
     decimals = 2
     text_align = TextAlign.RIGHT
 
-    def format(self, value):
+    def value(self, context):
+        taux = super().value(context)
+        return None if taux is None else round(taux, self.decimals)
+
+    def to_html(self, value):
         return percent_value(value, self.decimals)
 
 
 class DateColumn(Column):
     text_align = TextAlign.CENTER
 
-    def format(self, value):
+    def to_html(self, value):
         return value.strftime("%d/%m/%Y") if value else "—"
 
 
@@ -158,10 +164,25 @@ class YesNoColumn(Column):
     template_name = "gsl_core/table_cells/_yes_no_cell.html"
     text_align = TextAlign.CENTER
 
+    def to_export(self, value):
+        if value is None:
+            return None
+        return "Oui" if value else "Non"
+
 
 class ListColumn(Column):
     template_name = "gsl_core/table_cells/_list_cell.html"
     width = ColumnWidth.MIN_180
+
+    def to_export(self, value):
+        if value is None:
+            return None
+        return ", ".join(str(item) for item in value)
+
+
+class ChoiceColumn(Column):
+    def to_export(self, value):
+        return value.label if value else None
 
 
 class LongTextColumn(Column):
@@ -170,7 +191,7 @@ class LongTextColumn(Column):
 
 
 class DashIfEmptyMixin:
-    def format(self, value):
+    def to_html(self, value):
         return value or "-"
 
 
@@ -215,7 +236,7 @@ class Demandeur(Column):
         )
 
 
-class Notification(Column):
+class Notification(ChoiceColumn):
     key = "notification"
     label = "Notification"
     template_name = "gsl_core/table_cells/notification.html"
@@ -313,7 +334,7 @@ class Epci(Column):
     width = ColumnWidth.MIN_140
     sort_param = "epci"
 
-    def format(self, value):
+    def to_html(self, value):
         if not value:
             return "-"
         parts = value.split(" - ", 1)
@@ -351,13 +372,19 @@ class BudgetVertInstructeur(YesNoColumn):
     displayed_by_default = False
 
 
-class Cofinancements(Column):
+class Cofinancements(ListColumn):
     key = "cofinancements"
     label = "Co-financements sollicités"
     path = "projet.dossier_ds.cofinancements_avec_montants"
-    template_name = "gsl_core/table_cells/cofinancements.html"
     displayed_by_default = False
-    width = ColumnWidth.MIN_180
+
+    def value(self, context):
+        return [
+            f"{cofinancement['nom']} : {euro_value(cofinancement['montant'])}€"
+            if cofinancement["montant"]
+            else cofinancement["nom"]
+            for cofinancement in super().value(context)
+        ]
 
 
 class Zonage(ListColumn):
