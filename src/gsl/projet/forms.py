@@ -340,10 +340,6 @@ class DotationCardForm(EnveloppeProjetForm):
             )
         return cleaned_data
 
-    @property
-    def montant_or_assiette_changed(self) -> bool:
-        return bool({"assiette", "montant"} & set(self.changed_data))
-
     @transaction.atomic
     def save(self, commit=True):
         instance = super().save(commit=commit)
@@ -361,11 +357,13 @@ class DotationCardForm(EnveloppeProjetForm):
             )
         if self.annee_changed:
             instance.basculer(self.cleaned_data["annee"], actor=self.user)
+
+        montant_or_assiette_changed = bool(
+            {"assiette", "montant"} & set(self.changed_data)
+        )
+
         # Last, so that a DN failure cancels everything.
-        if (
-            instance.status == ProjetStatus.ACCEPTED
-            and self.montant_or_assiette_changed
-        ):
+        if instance.status == ProjetStatus.ACCEPTED and montant_or_assiette_changed:
             self._accept_with_new_montant(instance)
         return instance
 
