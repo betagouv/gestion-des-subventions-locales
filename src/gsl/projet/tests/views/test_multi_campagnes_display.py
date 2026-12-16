@@ -111,6 +111,23 @@ def test_projet_list_displays_both_dotations_of_the_campagne(
         assert status not in row
 
 
+@pytest.mark.parametrize(
+    "campagne, displayed", ((CAMPAGNE_N, False), (CAMPAGNE_N_PLUS_1, True))
+)
+def test_projet_list_displays_the_ej_of_the_dotations_of_the_campagne(
+    client, simulations, projet, campagne, displayed
+):
+    projet.enveloppeprojet_set.filter(
+        enveloppe__dotation=Dotation.DSIL, enveloppe__annee=CAMPAGNE_N_PLUS_1
+    ).update(ej="2105003612")
+
+    response = client.get(reverse("projet:list", kwargs={"campagne": campagne}))
+
+    assert "N° EJ" in response.content.decode()
+    (row,) = _table_rows(response, "table-projets")
+    assert ("2105003612" in row) is displayed
+
+
 # Simulations ==========================================================================
 
 

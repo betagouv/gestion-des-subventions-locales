@@ -127,6 +127,27 @@ class TestDoubleDotationDisplayOnDetrProgrammation:
         assert "gsl-projet-table__row--other-dotation" in content
         assert "3\xa0000" in content
 
+    def test_detr_programming_page_shows_the_ej_of_both_dotations(
+        self, client_logged_in, detr_envelope, dsil_envelope, double_enveloppe_projet
+    ):
+        _projet, detr_dotation, dsil_dotation = double_enveloppe_projet
+        detr_dotation.accept_without_ds_update(montant=5000, enveloppe=detr_envelope)
+        detr_dotation.ej = "2105000001"
+        detr_dotation.save()
+        dsil_dotation.accept_without_ds_update(montant=3000, enveloppe=dsil_envelope)
+        dsil_dotation.ej = "2105000002"
+        dsil_dotation.save()
+
+        url = reverse(
+            "programmation:programmation-projet-list-dotation",
+            kwargs={"dotation": "DETR", "campagne": default_campagne()},
+        )
+        content = client_logged_in.get(url).content.decode()
+
+        assert "N° EJ" in content
+        assert "2105000001" in content
+        assert "2105000002" in content
+
     def test_single_dotation_projects_dont_show_other_row(
         self, client_logged_in, detr_envelope
     ):

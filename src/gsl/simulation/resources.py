@@ -28,6 +28,7 @@ CSS_KEY_TO_RESOURCE_FIELDS = {
     "assiette": "assiette",
     "montant-retenu": "montant",
     "taux": "taux",
+    "ej": "ej",
     "categorie": "categorie",
     "completed-dossier": "completed_dossier",
     "comment-1": "comment_1",
@@ -141,6 +142,10 @@ class BaseSimulationProjetResource(ModelResource):
         column_name="Taux prévisionnel accordé",
         widget=TauxWidget(),
     )
+    ej = Field(
+        attribute="enveloppe_projet__ej",
+        column_name="N° EJ",
+    )
     date_debut = Field(
         attribute="projet__dossier_ds__date_debut",
         column_name="Date de début des travaux",
@@ -215,6 +220,7 @@ class BaseSimulationProjetResource(ModelResource):
             "demande_taux",
             "montant",
             "taux",
+            "ej",
             "status",
             "date_debut",
             "date_achevement",
