@@ -4,7 +4,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING, List, Optional
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models, transaction
 from django.db.models import (
     Case,
@@ -225,7 +225,17 @@ class EnveloppeProjet(BaseModel):
         default=timezone.now,
     )
     notified_at = models.DateTimeField("Date de notification", null=True, blank=True)
-    ej = models.CharField("Engagement juridique", max_length=20, blank=True)
+    ej = models.CharField(
+        "Engagement juridique",
+        max_length=20,
+        blank=True,
+        validators=[
+            RegexValidator(
+                r"^\d{10}$",
+                "Le numéro d'engagement juridique doit comporter 10 chiffres.",
+            )
+        ],
+    )
 
     objects = EnveloppeProjetCourantManager()
     all_objects = EnveloppeProjetManager()

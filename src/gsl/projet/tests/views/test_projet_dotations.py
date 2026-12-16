@@ -627,6 +627,30 @@ def test_accepted_dotation_card_form_ej_is_rolled_back_when_dn_fails(_mock):
     assert enveloppe_projet.ej == ""
 
 
+@pytest.mark.parametrize("ej", ("210500361", "21050036123", "21O5003612"))
+@mock.patch.object(DsService, "update_annotations")
+def test_accepted_dotation_card_form_refuses_an_ej_not_of_10_digits(
+    mock_update_annotations, ej
+):
+    user = CollegueFactory()
+    enveloppe_projet = _programmed_detr(
+        user, status=ProjetStatus.ACCEPTED, assiette=100_000, montant=20_000
+    )
+
+    response = ClientWithLoggedUserFactory(user=user).post(
+        _dotation_card_form_url(enveloppe_projet),
+        {**_unchanged_accepted_detr_data(), "ej": ej},
+        headers={"HX-Request": "true"},
+    )
+
+    assert "Le numéro d'engagement juridique doit comporter 10 chiffres." in (
+        html.unescape(response.content.decode())
+    )
+    enveloppe_projet.refresh_from_db()
+    assert enveloppe_projet.ej == ""
+    mock_update_annotations.assert_not_called()
+
+
 def _unchanged_accepted_detr_data():
     """The form data of an accepted `_programmed_detr` left as is."""
     return {
