@@ -85,21 +85,19 @@ class SimulationTableCellEditMixin(UpdateView):
         self._queue_matomo_event("invalide")
         return super().form_invalid(form)
 
-    def _get_projets_queryset_with_filters(self):
+    def _get_filtered_simulation_projets(self):
         simulation = self.object.simulation
         filterset = SimulationProjetFilters(
             data=self.request.GET or None,
+            queryset=SimulationProjet.objects.active().filter(simulation=simulation),
             request=self.request,
-            slug=simulation.slug,
+            dotation=simulation.dotation,
         )
-        return filterset.qs.filter(
-            enveloppeprojet__simulationprojet__simulation=simulation
-        )
+        return filterset.qs
 
     def render_success_partial(self):
-        total_amount_granted = self.object.simulation.get_total_amount_granted(
-            self._get_projets_queryset_with_filters()
-        )
+        totals = self._get_filtered_simulation_projets().totals()
+        total_amount_granted = totals["total_amount_granted"]
         context = {
             "simu": self.object,
             "enveloppe_projet": self.object.enveloppe_projet,

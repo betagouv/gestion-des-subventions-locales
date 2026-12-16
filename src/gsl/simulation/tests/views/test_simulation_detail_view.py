@@ -681,4 +681,4 @@ def test_simulation_detail_view_excludes_projets_with_inactive_dossier(
     assert response.status_code == 200
     object_list = response.context["object_list"]
     assert object_list.count() == 1
-    assert active_simu_projet.projet in object_list
+    assert active_simu_projet in object_list

@@ -1,5 +1,4 @@
-from django.db import models
-from django.db.models import Case, DecimalField, F, Q, Subquery, When
+from django.db.models import Case, DecimalField, F, Q, When
 from django_filters import (
     MultipleChoiceFilter,
     RangeFilter,
@@ -14,14 +13,12 @@ from dn.sync.models import (
     ProjetZonage,
 )
 from gsl.core.models import Perimetre
-from gsl.projet.models import EnveloppeProjet, Projet
 from gsl.projet.utils.django_filters_custom_widget import (
     CustomCheckboxSelectMultiple,
     CustomSelectWidget,
     DsfrRangeWidget,
 )
 from gsl.projet.utils.projet_filters import (
-    ORDERING_MAP,
     CommonFiltersFields,
     ProjetOrderingFilter,
     make_filter_search,
@@ -32,6 +29,8 @@ from .models import SimulationProjet
 
 
 class SimulationProjetFilters(CommonFiltersFields):
+    dossier_field_prefix = "enveloppe_projet__projet__"
+
     # Simulations have no "montant retenu" (programmation only); the fixed row
     # surfaces the "montant prévisionnel accordé" in its place.
     fixed_filter_fields = (
@@ -43,20 +42,25 @@ class SimulationProjetFilters(CommonFiltersFields):
         "montant_previsionnel",
     )
 
-    def __init__(self, *args, slug=None, dotation=None, **kwargs):
+    def __init__(self, *args, dotation=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.slug = slug or self.request.resolver_match.kwargs.get("slug")
 
         # Annotated here (not lazily in `qs`) so it's ready both for the
         # notification_status filter and for the `order` OrderingFilter.
-        self.queryset = self.queryset.annotate(
-            _notification_status=Subquery(
-                EnveloppeProjet.objects.annotate_notification_status()
-                .filter(
-                    projet=models.OuterRef("pk"),
-                    simulationprojet__simulation__slug=self.slug,
-                )
-                .values("_notification_status")[:1]
+        self.queryset = self.queryset.annotate_notification_status().annotate(
+            _taux=Case(
+                When(
+                    enveloppe_projet__assiette__gt=0,
+                    then=F("montant") * 100.0 / F("enveloppe_projet__assiette"),
+                ),
+                When(
+                    enveloppe_projet__projet__dossier_ds__finance_cout_total__gt=0,
+                    then=F("montant")
+                    * 100.0
+                    / F("enveloppe_projet__projet__dossier_ds__finance_cout_total"),
+                ),
+                default=None,
+                output_field=DecimalField(),
             )
         )
 
@@ -66,10 +70,12 @@ class SimulationProjetFilters(CommonFiltersFields):
                 Q(id=perimetre.id) | Q(id__in=perimetre.children().values("id"))
             )
 
+        visible_projets = self.queryset.values("enveloppe_projet__projet")
+
         if dotation == Dotation.DETR:
             self.filters["categorie_detr"].queryset = (
                 CategorieDetr.objects.active()
-                .filter(dossier__projet__in=self.queryset)
+                .filter(dossier__projet__in=visible_projets)
                 .distinct()
                 .order_by("rank")
             )
@@ -79,14 +85,14 @@ class SimulationProjetFilters(CommonFiltersFields):
         if dotation == Dotation.DSIL:
             self.filters["categorie_dsil"].queryset = (
                 CategorieDsil.objects.active()
-                .filter(dossier__projet__in=self.queryset)
+                .filter(dossier__projet__in=visible_projets)
                 .distinct()
                 .order_by("rank", "label")
             )
         else:
             del self.filters["categorie_dsil"]
 
-        visible_dossiers = self.queryset.values("dossier_ds")
+        visible_dossiers = self.queryset.values("enveloppe_projet__projet__dossier_ds")
 
         self.filters["cofinancement"].queryset = (
             Cofinancement.objects.filter(dossier__in=visible_dossiers)
@@ -106,23 +112,32 @@ class SimulationProjetFilters(CommonFiltersFields):
             .order_by("id")
         )
 
-        projets_queryset = self.queryset
+        simulation_projets = self.queryset
+        epci_field = "enveloppe_projet__projet__dossier_ds__porteur_de_projet_epci"
 
         self.filters["epci"].extra["choices"] = lambda: tuple(
             (epci, epci.split(" - ", 1)[1] if " - " in epci else epci)
-            for epci in projets_queryset.values_list(
-                "dossier_ds__porteur_de_projet_epci", flat=True
-            )
+            for epci in simulation_projets.values_list(epci_field, flat=True)
             .distinct()
-            .order_by("dossier_ds__porteur_de_projet_epci")
+            .order_by(epci_field)
             if epci
         )
 
     SIMULATION_ORDERING_MAP = {
-        **ORDERING_MAP,
-        "simu_montant": "montant_previsionnel",
-        "simu_assiette": "assiette",
-        "simu_taux": "taux",
+        "enveloppe_projet__projet__dossier_ds__ds_date_depot": "date",
+        "enveloppe_projet__projet__dossier_ds__finance_cout_total": "cout",
+        "enveloppe_projet__projet__dossier_ds__ds_demandeur__raison_sociale": "demandeur",
+        "enveloppe_projet__projet__dossier_ds__ds_number": "numero_dn",
+        "enveloppe_projet__projet__dossier_ds__porteur_de_projet_arrondissement__name": "arrondissement",
+        "enveloppe_projet__projet__dossier_ds__porteur_de_projet_nom": "nom_demandeur",
+        "enveloppe_projet__projet__dossier_ds__demande_montant": "montant_sollicite",
+        "enveloppe_projet__projet__dossier_ds__date_debut": "date_debut",
+        "enveloppe_projet__projet__dossier_ds__date_achevement": "date_fin",
+        "enveloppe_projet__projet__dossier_ds__porteur_de_projet_epci": "epci",
+        "enveloppe_projet__projet__dossier_ds__demande_priorite_dsil_detr": "priorite",
+        "montant": "montant_previsionnel",
+        "enveloppe_projet__assiette": "assiette",
+        "_taux": "taux",
         "_notification_status": "notification",
     }
 
@@ -136,19 +151,17 @@ class SimulationProjetFilters(CommonFiltersFields):
 
     status = MultipleChoiceFilter(
         label="Statut",
-        field_name="enveloppeprojet__simulationprojet__status",
+        field_name="status",
         choices=order_couples_tuple_by_first_value(
             SimulationProjet.STATUS_CHOICES, ordered_status
         ),
         widget=CustomCheckboxSelectMultiple(placeholder="Tous"),
-        method="filter_status",
     )
 
     montant_previsionnel = RangeFilter(
         label="Montant prévisionnel accordé",
-        field_name="enveloppeprojet__simulationprojet__montant",
+        field_name="montant",
         widget=DsfrRangeWidget(icon="fr-icon-money-euro-box-fill"),
-        method="filter_montant_previsionnel",
     )
 
     order = ProjetOrderingFilter(
@@ -159,35 +172,14 @@ class SimulationProjetFilters(CommonFiltersFields):
 
     filter_search = staticmethod(
         make_filter_search(
-            intitule_field="dossier_ds__projet_intitule",
-            raison_sociale_field="dossier_ds__ds_demandeur__raison_sociale",
-            ds_number_field="dossier_ds__ds_number",
+            intitule_field="enveloppe_projet__projet__dossier_ds__projet_intitule",
+            raison_sociale_field="enveloppe_projet__projet__dossier_ds__ds_demandeur__raison_sociale",
+            ds_number_field="enveloppe_projet__projet__dossier_ds__ds_number",
         )
     )
 
-    def filter_status(self, queryset, name, value):
-        return queryset.filter(
-            **self._simulation_slug_filter_kwarg(),
-            enveloppeprojet__simulationprojet__status__in=value,
-        )
-
-    def filter_montant_previsionnel(self, queryset, _name, value):
-        kwargs = self._simulation_slug_filter_kwarg()
-        if value.start is not None:
-            queryset = queryset.filter(
-                **kwargs, enveloppeprojet__simulationprojet__montant__gte=value.start
-            )
-        if value.stop is not None:
-            queryset = queryset.filter(
-                **kwargs, enveloppeprojet__simulationprojet__montant__lte=value.stop
-            )
-        return queryset
-
-    def _simulation_slug_filter_kwarg(self):
-        return {"enveloppeprojet__simulationprojet__simulation__slug": self.slug}
-
     class Meta:
-        model = Projet
+        model = SimulationProjet
         fields = (
             "search",
             "territoire",
@@ -210,34 +202,4 @@ class SimulationProjetFilters(CommonFiltersFields):
             "date_depot",
             "date_debut",
             "date_achevement",
-        )
-
-    @property
-    def qs(self):
-        from gsl.projet.models import EnveloppeProjet
-
-        slug_filter = {"simulationprojet__simulation__slug": self.slug}
-        simu_dp_qs = EnveloppeProjet.objects.active().filter(
-            projet=models.OuterRef("pk"), **slug_filter
-        )
-
-        qs = super().qs.annotate(
-            simu_montant=Subquery(simu_dp_qs.values("simulationprojet__montant")[:1]),
-            simu_assiette=Subquery(simu_dp_qs.values("assiette")[:1]),
-        )
-        return qs.annotate(
-            simu_taux=Case(
-                When(
-                    simu_assiette__gt=0,
-                    then=F("simu_montant") * 100.0 / F("simu_assiette"),
-                ),
-                When(
-                    dossier_ds__finance_cout_total__gt=0,
-                    then=F("simu_montant")
-                    * 100.0
-                    / F("dossier_ds__finance_cout_total"),
-                ),
-                default=None,
-                output_field=DecimalField(),
-            ),
         )

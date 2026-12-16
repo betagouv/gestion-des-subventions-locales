@@ -14,7 +14,7 @@ from django.views.generic.detail import SingleObjectMixin
 from django.views.generic.list import ListView
 from django_filters.views import FilterView
 
-from dn.sync.models import Dotation
+from dn.sync.models import Demarche, Dotation
 from gsl.core.campagne import get_campagne
 from gsl.core.matomo import queue_matomo_event
 from gsl.core.matomo_constants import (
@@ -25,7 +25,7 @@ from gsl.core.matomo_constants import (
 from gsl.core.models import Perimetre
 from gsl.core.view_mixins import FilterSkiplinksMixin, NoFeedbackHtmxFormViewMixin
 from gsl.programmation.models import Enveloppe
-from gsl.projet.models import EnveloppeProjet, Projet
+from gsl.projet.models import EnveloppeProjet
 
 from ..filters import SimulationProjetFilters
 from ..forms import (
@@ -124,17 +124,14 @@ class SimulationDetailView(FilterSkiplinksMixin, SingleObjectMixin, FilterView):
 
     def get_filterset_kwargs(self, filterset_class):
         kwargs = super().get_filterset_kwargs(filterset_class)
-        kwargs["queryset"] = self._get_projet_base_queryset()
+        kwargs["queryset"] = self._get_simulation_projet_base_queryset()
         kwargs["dotation"] = self.object.enveloppe.dotation
         return kwargs
 
     def get_context_data(self, **kwargs):
         simulation = self.object
         context = super().get_context_data(**kwargs)
-        aggregates = self.filterset.qs.totals(simulation.enveloppe.annee)
-        aggregates["total_amount_granted"] = simulation.get_total_amount_granted(
-            self.filterset.qs
-        )
+        aggregates = self.filterset.qs.totals()
         context.update(
             {
                 "simulation": simulation,
@@ -166,42 +163,41 @@ class SimulationDetailView(FilterSkiplinksMixin, SingleObjectMixin, FilterView):
 
         return context
 
-    def _get_projet_base_queryset(self):
+    def _get_simulation_projet_base_queryset(self):
+        dossier = "enveloppe_projet__projet__dossier_ds__"
+        annotated_enveloppe_projets = (
+            EnveloppeProjet.objects.annotate_notification_status().select_related(
+                "enveloppe"
+            )
+        )
         return (
-            Projet.objects.active()
-            .filter(enveloppeprojet__simulationprojet__simulation=self.object)
-            .select_related("address", "address__commune")
-            .prefetch_related(None)
+            SimulationProjet.objects.active()
+            .filter(simulation=self.object)
             .prefetch_related(
                 Prefetch(
-                    "enveloppeprojet_set",
-                    queryset=EnveloppeProjet.objects.annotate_notification_status(),
-                ),
-                "enveloppeprojet_set__simulationprojet_set",
-                "dossier_ds__demande_categorie_detr",
-                "dossier_ds__demande_categorie_dsil",
-                "dossier_ds__porteur_de_projet_arrondissement",
-                "dossier_ds__ds_demandeur",
-                "dossier_ds__ds_demarche",
-                "dossier_ds__demande_cofinancements",
-                "dossier_ds__projet_zonage",
-                "dossier_ds__projet_contractualisation",
-                Prefetch(
-                    "enveloppeprojet_set",
-                    queryset=EnveloppeProjet.objects.active()
-                    .for_dotation(self.object.enveloppe.dotation)
-                    .annotate_notification_status()
-                    .for_campagne(self.object.enveloppe.annee),
-                    to_attr="enveloppe_projet",
+                    "enveloppe_projet",
+                    queryset=annotated_enveloppe_projets.select_related(
+                        "projet__dossier_ds",
+                        "projet__address__commune",
+                    ),
                 ),
                 Prefetch(
-                    "enveloppe_projet__simulationprojet_set",
-                    queryset=SimulationProjet.objects.filter(simulation=self.object),
-                    to_attr="simu",
+                    "enveloppe_projet__projet__enveloppeprojet_set",
+                    queryset=annotated_enveloppe_projets,
                 ),
+                "enveloppe_projet__projet__enveloppeprojet_set__simulationprojet_set",
+                f"{dossier}demande_categorie_detr",
+                f"{dossier}demande_categorie_dsil",
+                f"{dossier}porteur_de_projet_arrondissement",
+                f"{dossier}ds_demandeur",
+                Prefetch(
+                    f"{dossier}ds_demarche",
+                    queryset=Demarche.objects.defer("raw_ds_data"),
+                ),
+                f"{dossier}demande_cofinancements",
+                f"{dossier}projet_zonage",
+                f"{dossier}projet_contractualisation",
             )
-            .defer("dossier_ds__ds_demarche__raw_ds_data")
-            .distinct()
         )
 
     def _get_perimetre(self) -> Perimetre:
@@ -333,10 +329,9 @@ class FilteredProjetsExportView(SimulationDetailView):
         return response
 
     def _row_contexts(self):
-        for projet in self.get_filterset(self.filterset_class).qs:
-            enveloppe_projet = projet.enveloppe_projet[0]
+        for simu in self.get_filterset(self.filterset_class).qs:
             yield {
-                "projet": projet,
-                "enveloppe_projet": enveloppe_projet,
-                "simu": enveloppe_projet.simu[0],
+                "projet": simu.projet,
+                "enveloppe_projet": simu.enveloppe_projet,
+                "simu": simu,
             }

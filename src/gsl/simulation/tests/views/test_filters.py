@@ -204,37 +204,26 @@ def _get_view_with_filter(req, simulation, filter_params):
     return view
 
 
-def _get_filtered_projets(req, simulation, filter_params):
+def _get_filtered_simulation_projets(req, simulation, filter_params):
     view = _get_view_with_filter(req, simulation, filter_params)
     return view.get_filterset(view.filterset_class).qs
 
 
 def test_view_without_filter(req, simulation, create_simulation_projets):
-    projets = _get_filtered_projets(req, simulation, {})
-    assert projets.count() == 5
+    simulation_projets = _get_filtered_simulation_projets(req, simulation, {})
+    assert simulation_projets.count() == 5
     assert (
-        projets.filter(
-            enveloppeprojet__simulationprojet__status=SimulationProjet.STATUS_ACCEPTED
-        ).count()
-        == 1
+        simulation_projets.filter(status=SimulationProjet.STATUS_ACCEPTED).count() == 1
     )
     assert (
-        projets.filter(
-            enveloppeprojet__simulationprojet__status=SimulationProjet.STATUS_PROCESSING
-        ).count()
+        simulation_projets.filter(status=SimulationProjet.STATUS_PROCESSING).count()
         == 2
     )
     assert (
-        projets.filter(
-            enveloppeprojet__simulationprojet__status=SimulationProjet.STATUS_REFUSED
-        ).count()
-        == 1
+        simulation_projets.filter(status=SimulationProjet.STATUS_REFUSED).count() == 1
     )
     assert (
-        projets.filter(
-            enveloppeprojet__simulationprojet__status=SimulationProjet.STATUS_DISMISSED
-        ).count()
-        == 1
+        simulation_projets.filter(status=SimulationProjet.STATUS_DISMISSED).count() == 1
     )
 
 
@@ -242,13 +231,13 @@ def test_view_with_one_status_filter(req, simulation, create_simulation_projets)
     filter_params = {
         "status": SimulationProjet.STATUS_PROCESSING,
     }
-    projets = _get_filtered_projets(req, simulation, filter_params)
+    simulation_projets = _get_filtered_simulation_projets(
+        req, simulation, filter_params
+    )
 
-    assert projets.count() == 2
+    assert simulation_projets.count() == 2
     assert (
-        projets.filter(
-            enveloppeprojet__simulationprojet__status=SimulationProjet.STATUS_PROCESSING
-        ).count()
+        simulation_projets.filter(status=SimulationProjet.STATUS_PROCESSING).count()
         == 2
     )
 
@@ -262,41 +251,33 @@ def test_view_with_filters(req, simulation, create_simulation_projets):
         "montant_previsionnel_min": 120_000,
         "montant_previsionnel_max": 400_000,
     }
-    projets = _get_filtered_projets(req, simulation, filter_params)
+    simulation_projets = _get_filtered_simulation_projets(
+        req, simulation, filter_params
+    )
 
-    assert projets.count() == 1
+    assert simulation_projets.count() == 1
 
     assert (
-        projets.filter(
-            enveloppeprojet__simulationprojet__status=SimulationProjet.STATUS_ACCEPTED
-        ).count()
-        == 1
+        simulation_projets.filter(status=SimulationProjet.STATUS_ACCEPTED).count() == 1
     )
     assert (
-        projets.filter(
-            enveloppeprojet__simulationprojet__status=SimulationProjet.STATUS_PROCESSING
-        ).count()
+        simulation_projets.filter(status=SimulationProjet.STATUS_PROCESSING).count()
         == 0
     )
-    for projet in projets:
-        assert (
-            120_000
-            <= projet.enveloppeprojet_set.first().simulationprojet_set.first().montant
-            <= 400_000
-        )
+    for simulation_projet in simulation_projets:
+        assert 120_000 <= simulation_projet.montant <= 400_000
 
 
 def test_view_with_order(req, simulation, create_simulation_projets):
     filter_params = {
         "order": "-montant_previsionnel",
     }
-    projets = _get_filtered_projets(req, simulation, filter_params)
-
-    assert projets.count() == 5
-    assert (
-        projets.first().enveloppeprojet_set.first().simulationprojet_set.first().montant
-        == 500_000
+    simulation_projets = _get_filtered_simulation_projets(
+        req, simulation, filter_params
     )
+
+    assert simulation_projets.count() == 5
+    assert simulation_projets.first().montant == 500_000
 
 
 ## Test with multiple simulations
@@ -327,36 +308,36 @@ def test_view_with_multiple_simulations(req, perimetre_departemental):
     _add_enveloppe_projets_to_simulation(simulation_1)
     _add_enveloppe_projets_to_simulation(simulation_2)
 
-    projets = _get_filtered_projets(
+    simulation_projets = _get_filtered_simulation_projets(
         req, simulation_1, {"status": SimulationProjet.STATUS_PROCESSING}
     )
-    assert projets.count() == 1
+    assert simulation_projets.count() == 1
 
-    projets = _get_filtered_projets(
+    simulation_projets = _get_filtered_simulation_projets(
         req,
         simulation_1,
         {"montant_previsionnel_min": 130_000, "montant_previsionnel_max": 180_000},
     )
-    assert projets.count() == 1
+    assert simulation_projets.count() == 1
 
     # When we modify one SimulationProjet, Filter works and is not influenced by the other Simulation
     ## Status
     simulation_1.simulationprojet_set.all().update(
         status=SimulationProjet.STATUS_ACCEPTED
     )
-    projets = _get_filtered_projets(
+    simulation_projets = _get_filtered_simulation_projets(
         req, simulation_1, {"status": SimulationProjet.STATUS_PROCESSING}
     )
-    assert projets.count() == 0
+    assert simulation_projets.count() == 0
 
     ## Montant
     simulation_1.simulationprojet_set.all().update(montant=100_000)
-    projets = _get_filtered_projets(
+    simulation_projets = _get_filtered_simulation_projets(
         req,
         simulation_1,
         {"montant_previsionnel_min": 180_000, "montant_previsionnel_max": 220_000},
     )
-    assert projets.count() == 0
+    assert simulation_projets.count() == 0
 
 
 def test_view_with_search_filter(req, simulation, create_simulation_projets):
@@ -370,19 +351,25 @@ def test_view_with_search_filter(req, simulation, create_simulation_projets):
     target_dossier.ds_number = 8888888
     target_dossier.save()
 
-    projets = _get_filtered_projets(req, simulation, {"search": "XYZW"})
-    assert list(projets) == [target.projet]
+    simulation_projets = _get_filtered_simulation_projets(
+        req, simulation, {"search": "XYZW"}
+    )
+    assert list(simulation_projets) == [target]
 
-    projets = _get_filtered_projets(req, simulation, {"search": "8888888"})
-    assert list(projets) == [target.projet]
+    simulation_projets = _get_filtered_simulation_projets(
+        req, simulation, {"search": "8888888"}
+    )
+    assert list(simulation_projets) == [target]
 
-    projets = _get_filtered_projets(req, simulation, {"search": ""})
-    assert projets.count() == 5
+    simulation_projets = _get_filtered_simulation_projets(
+        req, simulation, {"search": ""}
+    )
+    assert simulation_projets.count() == 5
 
-    projets = _get_filtered_projets(
+    simulation_projets = _get_filtered_simulation_projets(
         req, simulation, {"search": "ZZZ_ChaineQuiNeMatcheRien"}
     )
-    assert projets.count() == 0
+    assert simulation_projets.count() == 0
 
 
 def test_view_with_cout_total_filter(req, simulation, create_simulation_projets):
@@ -390,9 +377,11 @@ def test_view_with_cout_total_filter(req, simulation, create_simulation_projets)
         "cout_min": 2_000_000,
         "cout_max": 3_000_000,
     }
-    projets = _get_filtered_projets(req, simulation, filter_params)
+    simulation_projets = _get_filtered_simulation_projets(
+        req, simulation, filter_params
+    )
 
-    assert projets.count() == 3
+    assert simulation_projets.count() == 3
 
     for status, count in [
         (SimulationProjet.STATUS_PROCESSING, 0),
@@ -400,14 +389,11 @@ def test_view_with_cout_total_filter(req, simulation, create_simulation_projets)
         (SimulationProjet.STATUS_REFUSED, 1),
         (SimulationProjet.STATUS_DISMISSED, 1),
     ]:
-        assert (
-            projets.filter(enveloppeprojet__simulationprojet__status=status).count()
-            == count
-        )
+        assert simulation_projets.filter(status=status).count() == count
 
-    for projet in projets:
-        for enveloppe_projet in projet.enveloppeprojet_set.all():
-            assert 2_000_000 <= enveloppe_projet.assiette_or_cout_total <= 3_000_000
+    for simulation_projet in simulation_projets:
+        enveloppe_projet = simulation_projet.enveloppe_projet
+        assert 2_000_000 <= enveloppe_projet.assiette_or_cout_total <= 3_000_000
 
 
 def test_view_with_montant_demande_filter(req, simulation, create_simulation_projets):
@@ -415,9 +401,11 @@ def test_view_with_montant_demande_filter(req, simulation, create_simulation_pro
         "montant_demande_min": 300_000,
         "montant_demande_max": 400_000,
     }
-    projets = _get_filtered_projets(req, simulation, filter_params)
+    simulation_projets = _get_filtered_simulation_projets(
+        req, simulation, filter_params
+    )
 
-    assert projets.count() == 3
+    assert simulation_projets.count() == 3
 
     for status, count in [
         (SimulationProjet.STATUS_PROCESSING, 0),
@@ -425,22 +413,21 @@ def test_view_with_montant_demande_filter(req, simulation, create_simulation_pro
         (SimulationProjet.STATUS_REFUSED, 1),
         (SimulationProjet.STATUS_DISMISSED, 1),
     ]:
-        assert (
-            projets.filter(enveloppeprojet__simulationprojet__status=status).count()
-            == count
-        )
+        assert simulation_projets.filter(status=status).count() == count
 
-    for projet in projets:
-        assert 300_000 <= projet.dossier_ds.demande_montant <= 400_000
+    for simulation_projet in simulation_projets:
+        assert 300_000 <= simulation_projet.projet.dossier_ds.demande_montant <= 400_000
 
 
 def test_view_with_porteur_filter(req, simulation, create_simulation_projets):
     filter_params = {
         "porteur": "epci",
     }
-    projets = _get_filtered_projets(req, simulation, filter_params)
+    simulation_projets = _get_filtered_simulation_projets(
+        req, simulation, filter_params
+    )
 
-    assert projets.count() == 2
+    assert simulation_projets.count() == 2
 
     for status, count in [
         (SimulationProjet.STATUS_PROCESSING, 2),
@@ -448,20 +435,20 @@ def test_view_with_porteur_filter(req, simulation, create_simulation_projets):
         (SimulationProjet.STATUS_REFUSED, 0),
         (SimulationProjet.STATUS_DISMISSED, 0),
     ]:
-        assert (
-            projets.filter(enveloppeprojet__simulationprojet__status=status).count()
-            == count
-        )
+        assert simulation_projets.filter(status=status).count() == count
 
-    for projet in projets:
-        assert projet.dossier_ds.porteur_de_projet_nature.type == "epci"
+    for simulation_projet in simulation_projets:
+        dossier = simulation_projet.projet.dossier_ds
+        assert dossier.porteur_de_projet_nature.type == "epci"
 
     filter_params = {
         "porteur": "communes",
     }
-    projets = _get_filtered_projets(req, simulation, filter_params)
+    simulation_projets = _get_filtered_simulation_projets(
+        req, simulation, filter_params
+    )
 
-    assert projets.count() == 3
+    assert simulation_projets.count() == 3
 
     for status, count in [
         (SimulationProjet.STATUS_PROCESSING, 0),
@@ -469,13 +456,11 @@ def test_view_with_porteur_filter(req, simulation, create_simulation_projets):
         (SimulationProjet.STATUS_REFUSED, 1),
         (SimulationProjet.STATUS_DISMISSED, 1),
     ]:
-        assert (
-            projets.filter(enveloppeprojet__simulationprojet__status=status).count()
-            == count
-        )
+        assert simulation_projets.filter(status=status).count() == count
 
-    for projet in projets:
-        assert projet.dossier_ds.porteur_de_projet_nature.type == "communes"
+    for simulation_projet in simulation_projets:
+        dossier = simulation_projet.projet.dossier_ds
+        assert dossier.porteur_de_projet_nature.type == "communes"
 
 
 def test_simulation_has_correct_territoire_choices():
@@ -555,16 +540,21 @@ def test_view_with_territory_filter():
     filter_params = {
         "territoire": [perimetre_arrondissement_A.id],
     }
-    projets = _get_filtered_projets(req, simulation, filter_params)
+    simulation_projets = _get_filtered_simulation_projets(
+        req, simulation, filter_params
+    )
 
-    assert projets.count() == 2
-    assert all(projet.perimetre == perimetre_arrondissement_A for projet in projets)
+    assert simulation_projets.count() == 2
+    assert all(
+        simulation_projet.projet.perimetre == perimetre_arrondissement_A
+        for simulation_projet in simulation_projets
+    )
 
 
 def test_get_projet_queryset_calls_prefetch(req, simulation, create_simulation_projets):
     filter_params = {}
     with patch("gsl.simulation.views.simulation_views.Prefetch") as mock_prefetch:
-        queryset = _get_filtered_projets(req, simulation, filter_params)
+        queryset = _get_filtered_simulation_projets(req, simulation, filter_params)
 
         assert queryset.exists()
         assert mock_prefetch.call_count == 3
