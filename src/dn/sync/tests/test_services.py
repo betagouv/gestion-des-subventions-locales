@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import models
 from django.utils import timezone
 
 from dn.sync.models import Dossier, Dotation, FieldMapping
@@ -1278,7 +1279,9 @@ class TestUpdateAnnotations:
         )
 
         with (
-            patch.object(ds_service, "_get_ds_field_id", mock_get_ds_field_id),
+            patch.object(
+                ds_service, "_get_ds_field", _fake_ds_field(mock_get_ds_field_id)
+            ),
             patch.object(ds_service, "mutator") as mock_mutator,
             patch.object(ds_service, "_check_results") as mock_check_results,
             patch.object(
@@ -1363,7 +1366,9 @@ class TestUpdateAnnotations:
         )
 
         with (
-            patch.object(ds_service, "_get_ds_field_id", mock_get_ds_field_id),
+            patch.object(
+                ds_service, "_get_ds_field", _fake_ds_field(mock_get_ds_field_id)
+            ),
             patch.object(ds_service, "mutator") as mock_mutator,
             patch.object(ds_service, "_check_results"),
             patch.object(ds_service, "_update_updated_at_from_multiple_annotations"),
@@ -1510,7 +1515,9 @@ class TestUpdateAnnotations:
 
         with (
             patch.object(
-                ds_service, "_get_ds_field_id", side_effect=mock_get_ds_field_id
+                ds_service,
+                "_get_ds_field",
+                side_effect=_fake_ds_field(mock_get_ds_field_id),
             ),
             patch.object(ds_service, "mutator") as mock_mutator,
             patch.object(ds_service, "_check_results"),
@@ -1558,7 +1565,9 @@ class TestUpdateAnnotations:
 
         with (
             patch.object(
-                ds_service, "_get_ds_field_id", side_effect=mock_get_ds_field_id
+                ds_service,
+                "_get_ds_field",
+                side_effect=_fake_ds_field(mock_get_ds_field_id),
             ) as mock_get_field_id,
             patch.object(ds_service, "mutator") as mock_mutator,
             patch.object(ds_service, "_check_results") as mock_check_results,
@@ -1625,7 +1634,9 @@ class TestUpdateAnnotations:
         )
 
         with (
-            patch.object(ds_service, "_get_ds_field_id", mock_get_ds_field_id),
+            patch.object(
+                ds_service, "_get_ds_field", _fake_ds_field(mock_get_ds_field_id)
+            ),
             patch.object(ds_service, "mutator") as mock_mutator,
             patch.object(ds_service, "_check_results"),
             patch.object(ds_service, "_update_updated_at_from_multiple_annotations"),
@@ -1691,6 +1702,60 @@ class TestUpdateAnnotations:
             text_dict = {ann["id"]: ann["value"]["text"] for ann in text_annotations}
             assert text_dict["field_autre_zonage_local_text_456"] == "Zonage Test ABC"
             assert text_dict["field_contrat_local_text_101"] == "Contrat Test XYZ"
+
+    @pytest.mark.parametrize(
+        "ds_field_type, value, expected_value",
+        (
+            ("FormattedChampDescriptor", "2105003612", {"formatted": "2105003612"}),
+            ("TextChampDescriptor", "2105003612", {"text": "2105003612"}),
+            ("TextareaChampDescriptor", "Texte", {"textarea": "Texte"}),
+            ("CheckboxChampDescriptor", 1, {"checkbox": True}),
+            ("YesNoChampDescriptor", 0, {"yesNo": False}),
+        ),
+    )
+    def test_update_annotations_sends_the_value_under_the_dn_champ_type_key(
+        self, user, dossier, ds_field_type, value, expected_value
+    ):
+        """DN refuses a value whose key is not the type of its champ, e.g. an EJ
+        sent as text to a formatted champ."""
+        FieldMappingFactory(
+            demarche=dossier.ds_demarche,
+            django_field="annotations_ej_detr",
+            ds_field_id="field_ej_detr",
+            ds_field_type=ds_field_type,
+        )
+        ds_service = DsService()
+
+        with (
+            patch.object(ds_service, "mutator") as mock_mutator,
+            patch.object(ds_service, "_check_results"),
+            patch.object(ds_service, "_update_updated_at_from_multiple_annotations"),
+        ):
+            ds_service.update_annotations(
+                dossier=dossier, user=user, annotations={"annotations_ej_detr": value}
+            )
+
+        mock_mutator.dossier_modifier_annotations.assert_called_once_with(
+            dossier.ds_id,
+            user.ds_id,
+            [{"id": "field_ej_detr", "value": expected_value}],
+        )
+
+
+def _fake_ds_field(get_ds_field_id):
+    """A `_get_ds_field` stand-in: the field id from `get_ds_field_id`, and the DN
+    champ type of the Dossier field (checkbox for a boolean, text otherwise)."""
+
+    def get_ds_field(dossier, field):
+        is_boolean = isinstance(Dossier._meta.get_field(field), models.BooleanField)
+        return FieldMapping(
+            ds_field_id=get_ds_field_id(dossier, field),
+            ds_field_type="CheckboxChampDescriptor"
+            if is_boolean
+            else "TextChampDescriptor",
+        )
+
+    return get_ds_field
 
 
 class TestTransformMessage:

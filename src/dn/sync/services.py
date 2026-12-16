@@ -5,7 +5,6 @@ from typing import List
 
 from django.core.exceptions import FieldDoesNotExist
 from django.core.files.uploadedfile import UploadedFile
-from django.db import models
 from django.utils import timezone
 
 from dn.sync.ds_client import DsMutator
@@ -319,16 +318,17 @@ class DsService:
     ):
         ds_annotations = []
         for annotation_key, value in annotations.items():
-            field = Dossier._meta.get_field(annotation_key)
-            ds_value = (
-                {"checkbox": bool(value)}
-                if isinstance(field, models.BooleanField)
-                else {"text": value}
-            )
+            ds_field = self._get_ds_field(dossier, annotation_key)
+            # DN only accepts the value under the key of the champ type.
+            value_key = self._annotation_value_key(ds_field.ds_field_type)
             ds_annotations.append(
                 {
-                    "id": self._get_ds_field_id(dossier, annotation_key),
-                    "value": ds_value,
+                    "id": ds_field.ds_field_id,
+                    "value": {
+                        value_key: bool(value)
+                        if value_key in ("checkbox", "yesNo")
+                        else value
+                    },
                 }
             )
         results = self.mutator.dossier_modifier_annotations(
@@ -369,12 +369,20 @@ class DsService:
 
         raise InstructeurUnknown(extra={"user_id": user.id})
 
+    def _annotation_value_key(self, ds_field_type: str) -> str:
+        """The key of an annotation value for its DN champ type, e.g.
+        "FormattedChampDescriptor" -> "formatted", "YesNoChampDescriptor" -> "yesNo"."""
+        champ_type = ds_field_type.removesuffix("ChampDescriptor")
+        return champ_type[:1].lower() + champ_type[1:]
+
     def _get_ds_field_id(self, dossier: Dossier, field: str) -> str:
+        return self._get_ds_field(dossier, field).ds_field_id
+
+    def _get_ds_field(self, dossier: Dossier, field: str) -> FieldMapping:
         try:
-            ds_field = FieldMapping.actives.get(
+            return FieldMapping.actives.get(
                 demarche=dossier.ds_demarche_id, django_field=field
             )
-            return ds_field.ds_field_id
 
         except FieldMapping.DoesNotExist:
             field_name = field
