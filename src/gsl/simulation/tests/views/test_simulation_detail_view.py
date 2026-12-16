@@ -26,7 +26,7 @@ from gsl.projet.tests.factories import (
 )
 
 from ...models import SimulationProjet
-from ...table_columns import SIMULATION_TABLE_COLUMNS
+from ...table_columns import columns_for_dotation
 from ...views.simulation_views import (
     FilteredProjetsExportView,
 )
@@ -307,17 +307,22 @@ class TestNotifiedProjectDisplayOnSimulationTable:
         )
 
 
-def _dsil_simulation_with_one_projet(user, **simulation_projet_kwargs):
+def _simulation_with_one_projet(
+    user, dotation=Dotation.DSIL, **simulation_projet_kwargs
+):
     simulation = SimulationFactory(
-        enveloppe__dotation=Dotation.DSIL,
+        enveloppe__dotation=dotation,
         enveloppe__perimetre=user.perimetre,
     )
     SimulationProjetFactory(
-        enveloppe_projet__dotation=Dotation.DSIL,
+        enveloppe_projet__dotation=dotation,
         simulation=simulation,
         **simulation_projet_kwargs,
     )
     return simulation
+
+
+DETR_COLUMNS = ["seuil-commission-detr", "avis-commission-detr"]
 
 
 def _export(simulation, user, export_type="csv", **query_params):
@@ -339,7 +344,7 @@ def _csv_rows(response):
 class TestExportColumns:
     def test_export_only_requested_columns(self):
         user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
-        simulation = _dsil_simulation_with_one_projet(user)
+        simulation = _simulation_with_one_projet(user)
 
         response = _export(simulation, user, columns=["date-depot", "arrondissement"])
 
@@ -348,42 +353,44 @@ class TestExportColumns:
 
     def test_export_without_requested_columns_keeps_only_unhideable_ones(self):
         user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
-        simulation = _dsil_simulation_with_one_projet(user)
+        simulation = _simulation_with_one_projet(user)
 
         response = _export(simulation, user)
 
         headers = _csv_rows(response)[0]
         assert headers == ["Intitulé du projet"]
 
-    def test_export_detr_includes_detr_specific_fields(self):
-        perimetre = PerimetreDepartementalFactory()
-        user = CollegueFactory(perimetre=perimetre)
-        simulation = SimulationFactory(
-            title="DETR Export",
-            enveloppe__dotation=Dotation.DETR,
-            enveloppe__perimetre=perimetre,
-            columns_visibility={"date-depot": False},
-        )
-        SimulationProjetFactory(
-            enveloppe_projet__dotation=Dotation.DETR,
-            simulation=simulation,
-        )
+    def test_export_detr_columns_of_a_detr_simulation(self):
+        user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
+        simulation = _simulation_with_one_projet(user, Dotation.DETR)
 
-        headers = _csv_rows(_export(simulation, user))[0]
+        response = _export(simulation, user, columns=DETR_COLUMNS)
 
-        # DETR-specific fields always present
-        assert "Montant demandé supérieur à 100 000€ ?" in headers
-        assert "Avis de la commission" in headers
-        # Hidden column excluded
-        assert "Date de dépôt du dossier" not in headers
+        headers = _csv_rows(response)[0]
+        assert headers == [
+            "Intitulé du projet",
+            "Montant demandé supérieur à 100 000€ ?",
+            "Avis de la commission",
+        ]
+
+    def test_export_ignores_detr_columns_of_a_dsil_simulation(self):
+        user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
+        simulation = _simulation_with_one_projet(user, Dotation.DSIL)
+
+        response = _export(simulation, user, columns=DETR_COLUMNS)
+
+        headers = _csv_rows(response)[0]
+        assert headers == ["Intitulé du projet"]
 
 
 class TestExportContent:
     @pytest.mark.parametrize("export_type", ("csv", "xlsx", "xls", "ods"))
     def test_export_with_every_column(self, export_type):
         user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
-        simulation = _dsil_simulation_with_one_projet(user)
-        every_column = [column.css_key for column in SIMULATION_TABLE_COLUMNS]
+        simulation = _simulation_with_one_projet(user)
+        every_column = [
+            column.css_key for column in columns_for_dotation(simulation.dotation)
+        ]
 
         response = _export(simulation, user, export_type, columns=every_column)
 
@@ -391,7 +398,7 @@ class TestExportContent:
 
     def test_csv_cells_are_converted(self):
         user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
-        simulation = _dsil_simulation_with_one_projet(
+        simulation = _simulation_with_one_projet(
             user,
             montant=Decimal("1234.50"),
             status=SimulationProjet.STATUS_ACCEPTED,

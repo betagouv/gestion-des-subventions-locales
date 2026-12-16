@@ -37,7 +37,7 @@ from ..models import (
     Simulation,
     SimulationProjet,
 )
-from ..table_columns import SIMULATION_TABLE_COLUMNS
+from ..table_columns import columns_for_dotation
 from .bulk_status_views import BulkStatusWizard
 
 EXPORT_CONTENT_TYPES = {
@@ -151,7 +151,7 @@ class SimulationDetailView(FilterSkiplinksMixin, SingleObjectMixin, FilterView):
                 "enveloppes": [simulation.enveloppe],
                 "dotations": Dotation.values,
                 "current_order": self.request.GET.get("order", ""),
-                "columns": SIMULATION_TABLE_COLUMNS,
+                "columns": columns_for_dotation(simulation.dotation),
                 "aggregates": aggregates,
                 "export_types": list(EXPORT_CONTENT_TYPES),
                 "matomo_category_simulation": MATOMO_CATEGORY_SIMULATION,
@@ -311,7 +311,7 @@ class FilteredProjetsExportView(SimulationDetailView):
         requested = set(request.GET.getlist("columns"))
         columns = [
             column
-            for column in SIMULATION_TABLE_COLUMNS
+            for column in columns_for_dotation(self.object.dotation)
             if not column.hideable or column.css_key in requested
         ]
         dataset = tablib.Dataset(headers=[column.label for column in columns])

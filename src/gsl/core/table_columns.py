@@ -411,6 +411,22 @@ class CompletedDossier(YesNoColumn):
         return context["projet"].dossier_ds.ds_state != Dossier.State.EN_CONSTRUCTION
 
 
+class SeuilCommissionDetr(YesNoColumn):
+    key = "seuil_commission_detr"
+    label = "Montant demandé supérieur à 100 000€ ?"
+    path = "projet.demande_montant_is_greater_than_min_montant_for_detr_commission"
+    dotations = frozenset({Dotation.DETR})
+    displayed_by_default = False
+
+
+class AvisCommissionDetr(YesNoColumn):
+    key = "avis_commission_detr"
+    label = "Avis de la commission"
+    path = "enveloppe_projet.detr_avis_commission"
+    dotations = frozenset({Dotation.DETR})
+    displayed_by_default = False
+
+
 class Priority(DashIfEmptyMixin, Column):
     key = "priority"
     label = "Priorité"
