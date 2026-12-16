@@ -77,6 +77,9 @@ class EnveloppeProjetQuerySet(models.QuerySet):
             )
         )
 
+    def without_ej(self):
+        return self.programmees().filter(status=ProjetStatus.ACCEPTED, ej="")
+
     def active(self):
         return self.filter(projet__dossier_ds__is_active=True)
 

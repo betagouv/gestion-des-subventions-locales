@@ -4,8 +4,10 @@ notifications tab), driven by ``NotificationMessageForm`` and posted through
 ``NotificationDocumentsView``.
 """
 
+import html
 import json
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
@@ -104,7 +106,9 @@ def client_with_user_logged(collegue):
     return ClientWithLoggedUserFactory(collegue)
 
 
-def _accepted_dotation(perimetre, projet, dotation, with_signed_document):
+def _accepted_dotation(
+    perimetre, projet, dotation, with_signed_document, ej="2105000001"
+):
     enveloppe = (
         DetrEnveloppeFactory(perimetre=perimetre)
         if dotation == Dotation.DETR
@@ -115,15 +119,18 @@ def _accepted_dotation(perimetre, projet, dotation, with_signed_document):
         dotation=dotation,
         status=ProjetStatus.ACCEPTED,
         enveloppe=enveloppe,
+        ej=ej,
     )
     if with_signed_document:
         LettreEtArreteSignesFactory(enveloppe_projet=enveloppe_projet)
     return enveloppe_projet
 
 
-def _accepted_projet(perimetre, dotation=Dotation.DETR, with_signed_document=True):
+def _accepted_projet(
+    perimetre, dotation=Dotation.DETR, with_signed_document=True, ej="2105000001"
+):
     projet = ProjetFactory(dossier_ds__perimetre=perimetre)
-    _accepted_dotation(perimetre, projet, dotation, with_signed_document)
+    _accepted_dotation(perimetre, projet, dotation, with_signed_document, ej=ej)
     return projet
 
 
@@ -429,6 +436,23 @@ class TestForm:
         form = NotificationMessageForm(data={"message": "Motif"}, instance=projet)
         assert form.is_valid()
 
+    def test_clean_blocks_an_accepted_dotation_without_ej(self, perimetre):
+        projet = _accepted_projet(perimetre, ej="")
+        form = NotificationMessageForm(data={"message": ""}, instance=projet)
+        assert not form.is_valid()
+        assert form.non_field_errors() == [
+            "Impossible d'envoyer la notification : il manque des numéros "
+            "d'engagement juridique (EJ)."
+        ]
+
+    def test_clean_ignores_a_notified_accepted_dotation_without_ej(self, perimetre):
+        projet = _accepted_projet(perimetre, ej="")
+        projet.enveloppeprojet_set.update(notified_at=timezone.now())
+        _treated_dotation(perimetre, projet, Dotation.DSIL, ProjetStatus.REFUSED)
+        projet = Projet.objects.get(pk=projet.pk)
+        form = NotificationMessageForm(data={"message": "Motif"}, instance=projet)
+        assert form.is_valid()
+
     def test_save_calls_refuser_for_refused(self, perimetre, collegue):
         projet = _refused_projet(perimetre, with_signed_document=True)
         with (
@@ -597,6 +621,23 @@ class TestForm:
 
 
 class TestView:
+    @pytest.mark.parametrize("ej, blocked", (("", True), ("2105000001", False)))
+    def test_missing_ej_is_listed_and_blocks_the_notification(
+        self, client_with_user_logged, collegue, perimetre, ej, blocked
+    ):
+        projet = _accepted_projet(perimetre, ej=ej)
+
+        with mock.patch.object(Dossier, "is_instructeur", return_value=True):
+            response = client_with_user_logged.get(
+                reverse("notification:documents", kwargs={"projet_id": projet.id})
+            )
+
+        content = html.unescape(response.content.decode())
+        assert ("Numéro d'engagement juridique (EJ) DETR" in content) is blocked
+        block = content[content.index('id="notification-message-block"') :]
+        button = re.search(r'<button type="submit"[^>]*>', block).group()
+        assert ("disabled" in button) is blocked
+
     def test_post_send_notification_success(self, client_with_user_logged, perimetre):
         """Real end-to-end: only the DN network call is faked.
         DsService.accepter and refresh_dossier_from_saved_data both run
