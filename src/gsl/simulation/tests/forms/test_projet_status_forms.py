@@ -79,6 +79,7 @@ def test_update_status_with_accepted(mock_ds_update, user):
         assiette=simulation_projet.enveloppe_projet.assiette,
         montant=simulation_projet.montant,
         taux=simulation_projet.taux,
+        ej="",
     )
 
 
@@ -122,6 +123,7 @@ def test_accept_a_simulation_projet_programmes_it_on_the_mother_enveloppe(
         assiette=simulation_projet.enveloppe_projet.assiette,
         montant=simulation_projet.montant,
         taux=simulation_projet.taux,
+        ej="",
     )
 
     simulation_projet.enveloppe_projet.refresh_from_db()
@@ -176,6 +178,7 @@ def test_accept_a_simulation_projet_reprogrammes_it_on_the_mother_enveloppe(
             assiette=simulation_projet.enveloppe_projet.assiette,
             montant=simulation_projet.montant,
             taux=simulation_projet.taux,
+            ej="",
         )
 
     enveloppe_projet.refresh_from_db()

@@ -313,6 +313,7 @@ class TestAcceptOneDoubleDotation:
             assiette=detr_dotation.assiette,
             montant=detr_simulation_projet.montant,
             taux=detr_simulation_projet.taux,
+            ej="",
         )
 
         detr_dotation.refresh_from_db()

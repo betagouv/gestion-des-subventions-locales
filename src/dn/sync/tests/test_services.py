@@ -927,6 +927,47 @@ def test_update_ds_annotations_for_one_dotation_annotations_dict(user, dossier):
         assert mock_check_results.call_args[1] == {"value": annotations}
 
 
+@pytest.mark.parametrize("ej, sent", (("2105003612", True), ("", False)))
+def test_update_ds_annotations_for_one_dotation_sends_the_ej_when_filled(
+    user, dossier, ej, sent
+):
+    """The EJ goes under the key of its DN champ type: a formatted one."""
+    for django_field, ds_field_id, ds_field_type in (
+        (
+            "annotations_dotation",
+            "field_dotations",
+            "MultipleDropDownListChampDescriptor",
+        ),
+        ("annotations_ej_detr", "field_ej_detr", "FormattedChampDescriptor"),
+    ):
+        FieldMappingFactory(
+            demarche=dossier.ds_demarche,
+            django_field=django_field,
+            ds_field_id=ds_field_id,
+            ds_field_type=ds_field_type,
+        )
+    ds_service = DsService()
+
+    with (
+        patch.object(ds_service, "mutator") as mock_mutator,
+        patch.object(ds_service, "_check_results"),
+        patch.object(ds_service, "_update_updated_at_from_multiple_annotations"),
+    ):
+        ds_service.update_ds_annotations_for_one_dotation(
+            dossier=dossier,
+            user=user,
+            dotations_to_be_checked=[Dotation.DETR],
+            annotations_dotation_to_update=Dotation.DETR,
+            ej=ej,
+        )
+
+    annotations = mock_mutator.dossier_modifier_annotations.call_args[0][2]
+    assert (
+        {"id": "field_ej_detr", "value": {"formatted": "2105003612"}} in annotations
+    ) is sent
+    assert len(annotations) == (2 if sent else 1)
+
+
 @pytest.mark.parametrize(
     "dotation, expected_suffix",
     [(Dotation.DSIL, "dsil"), (Dotation.DETR, "detr")],

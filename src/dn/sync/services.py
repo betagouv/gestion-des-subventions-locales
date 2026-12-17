@@ -254,11 +254,12 @@ class DsService:
         assiette: float | None = None,
         montant: float | None = None,
         taux: float | None = None,
+        ej: str = "",
     ):
         if annotations_dotation_to_update is None:
-            if assiette is not None or montant is not None or taux is not None:
+            if assiette is not None or montant is not None or taux is not None or ej:
                 raise ValueError(
-                    "annotations_dotation_to_update must be provided if assiette, montant or taux are provided"
+                    "annotations_dotation_to_update must be provided if assiette, montant, taux or ej are provided"
                 )
 
         annotations = [
@@ -298,6 +299,17 @@ class DsService:
                             dossier, f"annotations_taux_{suffix}"
                         ),
                         "value": {"decimalNumber": round(taux, 3)},
+                    }
+                )
+            if ej:
+                ds_field = self._get_ds_field(dossier, f"annotations_ej_{suffix}")
+                annotations.append(
+                    {
+                        "id": ds_field.ds_field_id,
+                        # A formatted champ on DN, not a text one.
+                        "value": {
+                            self._annotation_value_key(ds_field.ds_field_type): ej
+                        },
                     }
                 )
 

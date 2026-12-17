@@ -246,8 +246,8 @@ class DotationCardForm(EnveloppeProjetForm):
     """The editable fields of an enveloppe projet, saved together from its card in
     the dotations tab, whatever its status, notified or not: its year, its assiette
     and, for a DETR one reaching the threshold, the commission avis. An accepted one
-    also gets its montant, both sent to its simulations and to the DN annotations,
-    and its EJ, sent to its DN annotation."""
+    also gets its montant, sent to its simulations, and its EJ: all sent to the DN
+    annotations through its acceptance."""
 
     template_name = "includes/forms/_dotation_card_fields.html"
 
@@ -360,20 +360,18 @@ class DotationCardForm(EnveloppeProjetForm):
         if self.annee_changed:
             instance.basculer(self.cleaned_data["annee"], actor=self.user)
 
-        montant_or_assiette_changed = bool(
-            {"assiette", "montant"} & set(self.changed_data)
+        dn_annotations_changed = bool(
+            {"assiette", "montant", "ej"} & set(self.changed_data)
         )
 
         # Last, so that a DN failure cancels everything.
-        if instance.status == ProjetStatus.ACCEPTED and montant_or_assiette_changed:
+        if instance.status == ProjetStatus.ACCEPTED and dn_annotations_changed:
             self._accept_with_new_montant(instance)
-        if "ej" in self.changed_data and not self.errors:
-            self._send_ej_to_dn(instance)
         return instance
 
     def _accept_with_new_montant(self, instance: EnveloppeProjet) -> None:
-        """Sends the montant to the simulations and, with the assiette and the taux,
-        to the DN annotations."""
+        """Sends the montant to the simulations and, with the assiette, the taux and
+        the EJ, to the DN annotations."""
         try:
             instance.accept(
                 montant=self.cleaned_data["montant"],
@@ -385,21 +383,6 @@ class DotationCardForm(EnveloppeProjetForm):
             transaction.set_rollback(True)
             return
         instance.save()
-
-    def _send_ej_to_dn(self, instance: EnveloppeProjet) -> None:
-        """Sends the EJ to its DN annotation, so that the DN sync keeps it."""
-        dossier = instance.projet.dossier_ds
-        annotation = f"annotations_ej_{instance.dotation.lower()}"
-        try:
-            DsService().update_annotations(
-                dossier, self.user, {annotation: instance.ej}
-            )
-        except DsServiceException as err:
-            self.add_error(None, str(err))
-            transaction.set_rollback(True)
-            return
-        setattr(dossier, annotation, instance.ej)
-        dossier.save(update_fields=[annotation])
 
 
 class EnveloppeProjetCreateForm(DotationCardForm):

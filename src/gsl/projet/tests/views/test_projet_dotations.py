@@ -512,6 +512,7 @@ def test_accepted_dotation_card_form_updates_montant_simulations_and_dn(
         assiette=80_000.0,
         montant=40_000.0,
         taux=50.0,
+        ej="",
     )
     assert set(
         ProjetAction.objects.filter(
@@ -552,16 +553,14 @@ def test_accepted_dotation_card_form_without_montant_nor_assiette_change_skips_d
     mock_update_ds.assert_not_called()
 
 
-@mock.patch.object(DsService, "update_annotations")
 @mock.patch.object(DsService, "update_ds_annotations_for_one_dotation")
-def test_accepted_dotation_card_form_sends_the_ej_to_dn(
-    mock_update_ds, mock_update_annotations
+def test_accepted_dotation_card_form_sends_the_ej_with_the_other_annotations_to_dn(
+    mock_update_ds,
 ):
     user = CollegueFactory()
     enveloppe_projet = _programmed_detr(
         user, status=ProjetStatus.ACCEPTED, assiette=100_000, montant=20_000
     )
-    dossier = enveloppe_projet.projet.dossier_ds
 
     response = ClientWithLoggedUserFactory(user=user).post(
         _dotation_card_form_url(enveloppe_projet),
@@ -570,20 +569,24 @@ def test_accepted_dotation_card_form_sends_the_ej_to_dn(
     )
 
     text = " ".join(re.sub(r"<[^>]+>", " ", response.content.decode()).split())
-    assert "Engagement juridique (EJ) : 2105003612" in text
+    assert "N° engagement juridique (EJ) : 2105003612" in text
     enveloppe_projet.refresh_from_db()
     assert enveloppe_projet.ej == "2105003612"
-    mock_update_annotations.assert_called_once_with(
-        dossier, user, {"annotations_ej_detr": "2105003612"}
+    mock_update_ds.assert_called_once_with(
+        dossier=enveloppe_projet.projet.dossier_ds,
+        user=user,
+        dotations_to_be_checked=[Dotation.DETR],
+        annotations_dotation_to_update=Dotation.DETR,
+        assiette=100_000.0,
+        montant=20_000.0,
+        taux=20.0,
+        ej="2105003612",
     )
-    dossier.refresh_from_db()
-    assert dossier.annotations_ej_detr == "2105003612"
-    mock_update_ds.assert_not_called()
 
 
-@mock.patch.object(DsService, "update_annotations")
+@mock.patch.object(DsService, "update_ds_annotations_for_one_dotation")
 def test_accepted_dotation_card_form_without_ej_change_skips_dn(
-    mock_update_annotations,
+    mock_update_ds,
 ):
     user = CollegueFactory()
     enveloppe_projet = _programmed_detr(
@@ -600,12 +603,12 @@ def test_accepted_dotation_card_form_without_ej_change_skips_dn(
         headers={"HX-Request": "true"},
     )
 
-    mock_update_annotations.assert_not_called()
+    mock_update_ds.assert_not_called()
 
 
 @mock.patch.object(
     DsService,
-    "update_annotations",
+    "update_ds_annotations_for_one_dotation",
     side_effect=DsServiceException("DN indisponible"),
 )
 def test_accepted_dotation_card_form_ej_is_rolled_back_when_dn_fails(_mock):
@@ -628,10 +631,8 @@ def test_accepted_dotation_card_form_ej_is_rolled_back_when_dn_fails(_mock):
 
 
 @pytest.mark.parametrize("ej", ("210500361", "21050036123", "21O5003612"))
-@mock.patch.object(DsService, "update_annotations")
-def test_accepted_dotation_card_form_refuses_an_ej_not_of_10_digits(
-    mock_update_annotations, ej
-):
+@mock.patch.object(DsService, "update_ds_annotations_for_one_dotation")
+def test_accepted_dotation_card_form_refuses_an_ej_not_of_10_digits(mock_update_ds, ej):
     user = CollegueFactory()
     enveloppe_projet = _programmed_detr(
         user, status=ProjetStatus.ACCEPTED, assiette=100_000, montant=20_000
@@ -648,7 +649,7 @@ def test_accepted_dotation_card_form_refuses_an_ej_not_of_10_digits(
     )
     enveloppe_projet.refresh_from_db()
     assert enveloppe_projet.ej == ""
-    mock_update_annotations.assert_not_called()
+    mock_update_ds.assert_not_called()
 
 
 def _unchanged_accepted_detr_data():

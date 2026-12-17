@@ -645,6 +645,7 @@ class EnveloppeProjet(BaseModel):
             assiette=floatize(self.assiette),
             montant=floatize(montant),
             taux=floatize(self.taux_retenu),
+            ej=self.ej,
         )
 
     @transition(field=status, source="*", target=ProjetStatus.REFUSED)
