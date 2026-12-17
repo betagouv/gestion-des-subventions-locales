@@ -259,6 +259,23 @@ def test_unified_projet_page_back_button_returns_to_programmation_when_back_para
     assert 'aria-current="true"' in _nav_opening_tag(content, "Programmation")
 
 
+def test_refresh_from_dn_button_keeps_projet_list_query_string():
+    perimetre = PerimetreArrondissementFactory()
+    user = CollegueFactory(perimetre=perimetre)
+    projet = ProjetFactory(dossier_ds__perimetre=perimetre)
+    EnveloppeProjetFactory(projet=projet, status=ProjetStatus.PROCESSING)
+    url = reverse("gsl_projet:get-projet", kwargs={"projet_id": projet.id})
+    response = ClientWithLoggedUserFactory(user=user).get(
+        url, {"order": "-date_depot", "dotation": "DETR"}
+    )
+    assert response.status_code == 200
+    content = html.unescape(response.content.decode())
+    assert (
+        f'<input type="hidden" name="next" value="{url}?order=-date_depot&dotation=DETR" />'
+        in content
+    )
+
+
 def _nav_opening_tag(content, label):
     """Isole la balise ouvrante (<a>/<button>) de l'élément de nav portant ce libellé."""
     match = re.search(r"<(?:a|button)\b[^>]*>\s*" + re.escape(label), content)
