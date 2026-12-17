@@ -182,12 +182,4 @@ document
         }
       })
     }
-
-    // On reset: trigger HTMX POST to persist defaults to server
-    const form = dropdown.querySelector('form')
-    if (form) {
-      form.addEventListener('reset', () => {
-        setTimeout(() => htmx.trigger(form, 'change'), 0)
-      })
-    }
   })

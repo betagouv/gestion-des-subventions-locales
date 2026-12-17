@@ -16,7 +16,7 @@
         Colonnes affichées
     </button>
     <div class="gsl-dropdown-content gsl-column-visibility-list">
-        <form {% if simulation %} hx-post="{% url 'gsl_simulation:simulation-columns-visibility' simulation.slug %}" hx-trigger="change" hx-swap="none" {% endif %}>
+        <form {% if simulation %} hx-post="{% url 'gsl_simulation:simulation-columns-visibility' simulation.slug %}" hx-trigger="change, reset delay:10ms" hx-swap="none" {% endif %}>
             {% csrf_token %}
             <div class="gsl-column-visibility-checkboxes">
                 {% for column in columns %}
