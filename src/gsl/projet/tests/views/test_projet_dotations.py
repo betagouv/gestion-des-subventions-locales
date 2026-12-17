@@ -124,6 +124,29 @@ def test_dotation_card_displays_financial_informations_of_a_programmed_dotation(
     assert "Taux retenu : 50" in text
 
 
+def test_dotation_card_displays_ej_of_an_accepted_dotation():
+    user = CollegueFactory()
+    projet = ProjetFactory(dossier_ds__perimetre=user.perimetre)
+    DetrProjetFactory(projet=projet, status=ProjetStatus.ACCEPTED, ej="2105003612")
+
+    text = _get_dotations_tab_text(user, projet)
+
+    assert "N° engagement juridique (EJ) : 2105003612" in text
+
+
+@pytest.mark.parametrize(
+    "status", (ProjetStatus.PROCESSING, ProjetStatus.REFUSED, ProjetStatus.DISMISSED)
+)
+def test_dotation_card_hides_ej_of_a_non_accepted_dotation(status):
+    user = CollegueFactory()
+    projet = ProjetFactory(dossier_ds__perimetre=user.perimetre)
+    DetrProjetFactory(projet=projet, status=status, ej="2105003612")
+
+    text = _get_dotations_tab_text(user, projet)
+
+    assert "Engagement juridique" not in text
+
+
 def test_dotation_card_hides_retained_amounts_of_a_dotation_in_processing():
     user = CollegueFactory()
     projet = ProjetFactory(

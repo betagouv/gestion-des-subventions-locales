@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from django.utils.html import format_html
 
 from gsl.core.table_columns import (
@@ -18,6 +20,7 @@ from gsl.core.table_columns import (
     COLUMN_DATE_FIN_PROJET,
     COLUMN_DEMANDEUR,
     COLUMN_DOTATIONS_SOLLICITEES,
+    COLUMN_EJ,
     COLUMN_EPCI,
     COLUMN_INTITULE,
     COLUMN_NOM_DEMANDEUR,
@@ -88,6 +91,8 @@ COLUMN_TAUX = Column(
     sort_param="taux",
 )
 
+COLUMN_EJ_PAR_DOTATION = replace(COLUMN_EJ, per_dotation=True)
+
 COLUMN_CATEGORIE = Column(
     key="categorie",
     label="Catégorie d'opération",
@@ -146,6 +151,7 @@ PROJET_TABLE_COLUMNS = (
     COLUMN_ASSIETTE,
     COLUMN_MONTANT_RETENU,
     COLUMN_TAUX,
+    COLUMN_EJ_PAR_DOTATION,
     COLUMN_CATEGORIE,
     COLUMN_COMPLETED_DOSSIER,
     COLUMN_PRIORITY,

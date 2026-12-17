@@ -208,6 +208,33 @@ class TestDoubleDotationDisplayOnDetrSimulation:
         assert "5\xa0000" in content
         assert "3\xa0000" in content
 
+    def test_detr_simulation_shows_the_ej_of_both_dotations(
+        self, client_logged_in, detr_envelope, double_enveloppe_projet, dsil_envelope
+    ):
+        _projet, detr_dotation, dsil_dotation = double_enveloppe_projet
+        detr_dotation.ej = "2105000001"
+        detr_dotation.save()
+        dsil_dotation.ej = "2105000002"
+        dsil_dotation.save()
+        detr_simulation = SimulationFactory(enveloppe=detr_envelope)
+        dsil_simulation = SimulationFactory(enveloppe=dsil_envelope)
+        SimulationProjetFactory(
+            simulation=detr_simulation, enveloppe_projet=detr_dotation
+        )
+        SimulationProjetFactory(
+            simulation=dsil_simulation, enveloppe_projet=dsil_dotation
+        )
+
+        url = reverse(
+            "gsl_simulation:simulation-detail",
+            kwargs={"slug": detr_simulation.slug},
+        )
+        content = client_logged_in.get(url).content.decode()
+
+        assert "N° EJ" in content
+        assert "2105000001" in content
+        assert "2105000002" in content
+
     def test_single_enveloppe_projet_no_secondary_row(
         self, client_logged_in, detr_envelope
     ):
@@ -380,6 +407,41 @@ class TestExportColumnsVisibility:
         assert "Date de dépôt du dossier" in headers
         assert "Demandeur" in headers
         assert "Montant prévisionnel accordé" in headers
+
+    def test_export_includes_the_ej(self):
+        perimetre = PerimetreDepartementalFactory()
+        user = CollegueFactory(perimetre=perimetre)
+        simulation = SimulationFactory(
+            enveloppe__dotation=Dotation.DSIL,
+            enveloppe__perimetre=perimetre,
+            columns_visibility=None,
+        )
+        SimulationProjetFactory(
+            enveloppe_projet__dotation=Dotation.DSIL,
+            enveloppe_projet__ej="2105003612",
+            simulation=simulation,
+        )
+
+        headers, row = self._export_csv(simulation, user)
+
+        assert row[headers.index("N° EJ")] == "2105003612"
+
+    def test_export_hides_the_ej_when_not_visible(self):
+        perimetre = PerimetreDepartementalFactory()
+        user = CollegueFactory(perimetre=perimetre)
+        simulation = SimulationFactory(
+            enveloppe__dotation=Dotation.DSIL,
+            enveloppe__perimetre=perimetre,
+            columns_visibility={"ej": False},
+        )
+        SimulationProjetFactory(
+            enveloppe_projet__dotation=Dotation.DSIL,
+            simulation=simulation,
+        )
+
+        headers = self._export_csv(simulation, user)[0]
+
+        assert "N° EJ" not in headers
 
     def test_export_with_nom_demandeur_visibility(self):
         perimetre = PerimetreDepartementalFactory()

@@ -43,6 +43,11 @@
                     <span aria-hidden="true">🧾</span> Taux retenu : <b>{{ enveloppe_projet.taux_retenu|percent:2|default:"—" }}</b>
                 </li>
             {% endif %}
+            {% if enveloppe_projet.status == "accepted" %}
+                <li>
+                    <span aria-hidden="true">🧾</span> N° engagement juridique (EJ) : <b>{{ enveloppe_projet.ej|default:"—" }}</b>
+                </li>
+            {% endif %}
         </ul>
         <ul class="fr-btns-group fr-btns-group--inline fr-btns-group--sm fr-btns-group--icon-left">
             <li>

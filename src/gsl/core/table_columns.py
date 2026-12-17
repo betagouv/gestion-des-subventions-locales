@@ -253,6 +253,22 @@ COLUMN_CATEGORIE = Column(
     width=ColumnWidth.MIN_140,
 )
 
+
+def _ej_for_enveloppe_projet(enveloppe_projet):
+    if not enveloppe_projet or not enveloppe_projet.ej:
+        return "—"
+    return enveloppe_projet.ej
+
+
+COLUMN_EJ = Column(
+    key="ej",
+    label="N° EJ",
+    getter=lambda ctx: _ej_for_enveloppe_projet(ctx.get("enveloppe_projet")),
+    other_dotation_getter=lambda ctx: _ej_for_enveloppe_projet(ctx["other_dotation"]),
+    text_align=TextAlign.CENTER,
+    header_help_text="Numéro d'engagement juridique de la dotation.",
+)
+
 COLUMN_DATE_DEPOT = Column(
     key="date_depot",
     label="Date de dépôt",
