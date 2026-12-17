@@ -110,6 +110,9 @@ class NotificationMessageFragment(BaseProjetFragment):
             "enveloppe_projets_without_signed_document": list(
                 self.object.enveloppeprojet_set.not_notified().without_signed_document()
             ),
+            "enveloppe_projets_without_ej": list(
+                self.object.enveloppeprojet_set.not_notified().without_ej()
+            ),
         }
 
     def on_valid(self):

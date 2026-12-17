@@ -5,7 +5,6 @@ from typing import List
 
 from django.core.exceptions import FieldDoesNotExist
 from django.core.files.uploadedfile import UploadedFile
-from django.db import models
 from django.utils import timezone
 
 from dn.sync.ds_client import DsMutator
@@ -255,11 +254,12 @@ class DsService:
         assiette: float | None = None,
         montant: float | None = None,
         taux: float | None = None,
+        ej: str = "",
     ):
         if annotations_dotation_to_update is None:
-            if assiette is not None or montant is not None or taux is not None:
+            if assiette is not None or montant is not None or taux is not None or ej:
                 raise ValueError(
-                    "annotations_dotation_to_update must be provided if assiette, montant or taux are provided"
+                    "annotations_dotation_to_update must be provided if assiette, montant, taux or ej are provided"
                 )
 
         annotations = [
@@ -301,6 +301,17 @@ class DsService:
                         "value": {"decimalNumber": round(taux, 3)},
                     }
                 )
+            if ej:
+                ds_field = self._get_ds_field(dossier, f"annotations_ej_{suffix}")
+                annotations.append(
+                    {
+                        "id": ds_field.ds_field_id,
+                        # A formatted champ on DN, not a text one.
+                        "value": {
+                            self._annotation_value_key(ds_field.ds_field_type): ej
+                        },
+                    }
+                )
 
         results = self.mutator.dossier_modifier_annotations(
             dossier.ds_id, user.ds_id, annotations
@@ -319,16 +330,17 @@ class DsService:
     ):
         ds_annotations = []
         for annotation_key, value in annotations.items():
-            field = Dossier._meta.get_field(annotation_key)
-            ds_value = (
-                {"checkbox": bool(value)}
-                if isinstance(field, models.BooleanField)
-                else {"text": value}
-            )
+            ds_field = self._get_ds_field(dossier, annotation_key)
+            # DN only accepts the value under the key of the champ type.
+            value_key = self._annotation_value_key(ds_field.ds_field_type)
             ds_annotations.append(
                 {
-                    "id": self._get_ds_field_id(dossier, annotation_key),
-                    "value": ds_value,
+                    "id": ds_field.ds_field_id,
+                    "value": {
+                        value_key: bool(value)
+                        if value_key in ("checkbox", "yesNo")
+                        else value
+                    },
                 }
             )
         results = self.mutator.dossier_modifier_annotations(
@@ -369,12 +381,20 @@ class DsService:
 
         raise InstructeurUnknown(extra={"user_id": user.id})
 
+    def _annotation_value_key(self, ds_field_type: str) -> str:
+        """The key of an annotation value for its DN champ type, e.g.
+        "FormattedChampDescriptor" -> "formatted", "YesNoChampDescriptor" -> "yesNo"."""
+        champ_type = ds_field_type.removesuffix("ChampDescriptor")
+        return champ_type[:1].lower() + champ_type[1:]
+
     def _get_ds_field_id(self, dossier: Dossier, field: str) -> str:
+        return self._get_ds_field(dossier, field).ds_field_id
+
+    def _get_ds_field(self, dossier: Dossier, field: str) -> FieldMapping:
         try:
-            ds_field = FieldMapping.actives.get(
+            return FieldMapping.actives.get(
                 demarche=dossier.ds_demarche_id, django_field=field
             )
-            return ds_field.ds_field_id
 
         except FieldMapping.DoesNotExist:
             field_name = field

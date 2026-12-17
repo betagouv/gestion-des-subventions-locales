@@ -4,7 +4,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING, List, Optional
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models, transaction
 from django.db.models import (
     Case,
@@ -76,6 +76,9 @@ class EnveloppeProjetQuerySet(models.QuerySet):
                 uploaded_documents__type=UploadedDocument.Type.LETTRE_ET_ARRETE_SIGNES
             )
         )
+
+    def without_ej(self):
+        return self.programmees().filter(status=ProjetStatus.ACCEPTED, ej="")
 
     def active(self):
         return self.filter(projet__dossier_ds__is_active=True)
@@ -222,7 +225,17 @@ class EnveloppeProjet(BaseModel):
         default=timezone.now,
     )
     notified_at = models.DateTimeField("Date de notification", null=True, blank=True)
-    ej = models.CharField("Engagement juridique", max_length=20, blank=True)
+    ej = models.CharField(
+        "Engagement juridique",
+        max_length=20,
+        blank=True,
+        validators=[
+            RegexValidator(
+                r"^\d{10}$",
+                "Le numéro d'engagement juridique doit comporter 10 chiffres.",
+            )
+        ],
+    )
 
     objects = EnveloppeProjetCourantManager()
     all_objects = EnveloppeProjetManager()
@@ -632,6 +645,7 @@ class EnveloppeProjet(BaseModel):
             assiette=floatize(self.assiette),
             montant=floatize(montant),
             taux=floatize(self.taux_retenu),
+            ej=self.ej,
         )
 
     @transition(field=status, source="*", target=ProjetStatus.REFUSED)

@@ -36,6 +36,11 @@ class NotificationMessageForm(DsfrBaseForm, forms.ModelForm):
                 "Impossible d'envoyer la notification : il manque des documents "
                 "signés obligatoires."
             )
+        if self.instance.enveloppeprojet_set.not_notified().without_ej().exists():
+            raise forms.ValidationError(
+                "Impossible d'envoyer la notification : il manque des numéros "
+                "d'engagement juridique (EJ)."
+            )
         return cleaned_data
 
     def save(self, user):

@@ -169,6 +169,7 @@ def test_patch_status_simulation_projet_gives_message(
             assiette=simulation_projet.enveloppe_projet.assiette,
             montant=Decimal(simulation_projet.montant),
             taux=Decimal(simulation_projet.taux),
+            ej="",
         )
 
     assert response.status_code == 200
@@ -306,6 +307,7 @@ def test_edit_taux_post_saves_and_returns_oob(
         assiette=accepted_simulation_projet.enveloppe_projet.assiette,
         montant=7_500,
         taux=75.0,
+        ej="",
     )
     assert response.status_code == 200
     assert updated_simulation_projet.taux == 75.0

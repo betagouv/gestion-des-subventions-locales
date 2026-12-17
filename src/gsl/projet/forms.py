@@ -246,7 +246,8 @@ class DotationCardForm(EnveloppeProjetForm):
     """The editable fields of an enveloppe projet, saved together from its card in
     the dotations tab, whatever its status, notified or not: its year, its assiette
     and, for a DETR one reaching the threshold, the commission avis. An accepted one
-    also gets its montant, both sent to its simulations and to the DN annotations."""
+    also gets its montant, sent to its simulations, and its EJ: all sent to the DN
+    annotations through its acceptance."""
 
     template_name = "includes/forms/_dotation_card_fields.html"
 
@@ -281,11 +282,11 @@ class DotationCardForm(EnveloppeProjetForm):
         ),
     )
 
-    field_order = ["annee", "detr_avis_commission", "assiette", "montant"]
+    field_order = ["annee", "detr_avis_commission", "assiette", "montant", "ej"]
 
     class Meta:
         model = EnveloppeProjet
-        fields = ["assiette", "detr_avis_commission"]
+        fields = ["assiette", "detr_avis_commission", "ej"]
 
     def __init__(self, *args, user: Collegue | None = None, **kwargs):
         self.user = user
@@ -305,6 +306,7 @@ class DotationCardForm(EnveloppeProjetForm):
             self.fields["montant"].initial = self.instance.montant
         else:
             del self.fields["montant"]
+            del self.fields["ej"]
         if not self.has_detr_avis_commission:
             del self.fields["detr_avis_commission"]
 
@@ -358,18 +360,18 @@ class DotationCardForm(EnveloppeProjetForm):
         if self.annee_changed:
             instance.basculer(self.cleaned_data["annee"], actor=self.user)
 
-        montant_or_assiette_changed = bool(
-            {"assiette", "montant"} & set(self.changed_data)
+        dn_annotations_changed = bool(
+            {"assiette", "montant", "ej"} & set(self.changed_data)
         )
 
         # Last, so that a DN failure cancels everything.
-        if instance.status == ProjetStatus.ACCEPTED and montant_or_assiette_changed:
+        if instance.status == ProjetStatus.ACCEPTED and dn_annotations_changed:
             self._accept_with_new_montant(instance)
         return instance
 
     def _accept_with_new_montant(self, instance: EnveloppeProjet) -> None:
-        """Sends the montant to the simulations and, with the assiette and the taux,
-        to the DN annotations."""
+        """Sends the montant to the simulations and, with the assiette, the taux and
+        the EJ, to the DN annotations."""
         try:
             instance.accept(
                 montant=self.cleaned_data["montant"],

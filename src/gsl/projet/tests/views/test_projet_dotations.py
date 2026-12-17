@@ -419,14 +419,14 @@ def test_dotation_card_form_requires_assiette():
 
 
 @pytest.mark.parametrize(
-    "status, has_montant",
+    "status, accepted",
     (
         (ProjetStatus.ACCEPTED, True),
         (ProjetStatus.REFUSED, False),
         (ProjetStatus.DISMISSED, False),
     ),
 )
-def test_programmed_dotation_card_form_fields(status, has_montant):
+def test_programmed_dotation_card_form_fields(status, accepted):
     user = CollegueFactory()
     enveloppe_projet = _programmed_detr(user, status=status)
 
@@ -437,7 +437,8 @@ def test_programmed_dotation_card_form_fields(status, has_montant):
     assert 'name="annee"' in content
     assert 'name="assiette"' in content
     assert 'name="detr_avis_commission"' in content
-    assert ('name="montant"' in content) is has_montant
+    assert ('name="montant"' in content) is accepted
+    assert ('name="ej"' in content) is accepted
 
 
 NOTIFIED_WARNING = "Cette dotation a déjà été notifiée"
@@ -511,6 +512,7 @@ def test_accepted_dotation_card_form_updates_montant_simulations_and_dn(
         assiette=80_000.0,
         montant=40_000.0,
         taux=50.0,
+        ej="",
     )
     assert set(
         ProjetAction.objects.filter(
@@ -549,6 +551,115 @@ def test_accepted_dotation_card_form_without_montant_nor_assiette_change_skips_d
     enveloppe_projet.refresh_from_db()
     assert enveloppe_projet.detr_avis_commission is True
     mock_update_ds.assert_not_called()
+
+
+@mock.patch.object(DsService, "update_ds_annotations_for_one_dotation")
+def test_accepted_dotation_card_form_sends_the_ej_with_the_other_annotations_to_dn(
+    mock_update_ds,
+):
+    user = CollegueFactory()
+    enveloppe_projet = _programmed_detr(
+        user, status=ProjetStatus.ACCEPTED, assiette=100_000, montant=20_000
+    )
+
+    response = ClientWithLoggedUserFactory(user=user).post(
+        _dotation_card_form_url(enveloppe_projet),
+        {**_unchanged_accepted_detr_data(), "ej": "2105003612"},
+        headers={"HX-Request": "true"},
+    )
+
+    text = " ".join(re.sub(r"<[^>]+>", " ", response.content.decode()).split())
+    assert "N° engagement juridique (EJ) : 2105003612" in text
+    enveloppe_projet.refresh_from_db()
+    assert enveloppe_projet.ej == "2105003612"
+    mock_update_ds.assert_called_once_with(
+        dossier=enveloppe_projet.projet.dossier_ds,
+        user=user,
+        dotations_to_be_checked=[Dotation.DETR],
+        annotations_dotation_to_update=Dotation.DETR,
+        assiette=100_000.0,
+        montant=20_000.0,
+        taux=20.0,
+        ej="2105003612",
+    )
+
+
+@mock.patch.object(DsService, "update_ds_annotations_for_one_dotation")
+def test_accepted_dotation_card_form_without_ej_change_skips_dn(
+    mock_update_ds,
+):
+    user = CollegueFactory()
+    enveloppe_projet = _programmed_detr(
+        user,
+        status=ProjetStatus.ACCEPTED,
+        assiette=100_000,
+        montant=20_000,
+        ej="2105003612",
+    )
+
+    ClientWithLoggedUserFactory(user=user).post(
+        _dotation_card_form_url(enveloppe_projet),
+        {**_unchanged_accepted_detr_data(), "ej": "2105003612"},
+        headers={"HX-Request": "true"},
+    )
+
+    mock_update_ds.assert_not_called()
+
+
+@mock.patch.object(
+    DsService,
+    "update_ds_annotations_for_one_dotation",
+    side_effect=DsServiceException("DN indisponible"),
+)
+def test_accepted_dotation_card_form_ej_is_rolled_back_when_dn_fails(_mock):
+    user = CollegueFactory()
+    enveloppe_projet = _programmed_detr(
+        user, status=ProjetStatus.ACCEPTED, assiette=100_000, montant=20_000
+    )
+
+    response = ClientWithLoggedUserFactory(user=user).post(
+        _dotation_card_form_url(enveloppe_projet),
+        {**_unchanged_accepted_detr_data(), "ej": "2105003612"},
+        headers={"HX-Request": "true"},
+    )
+
+    content = response.content.decode()
+    assert "DN indisponible" in content
+    assert 'name="ej"' in content
+    enveloppe_projet.refresh_from_db()
+    assert enveloppe_projet.ej == ""
+
+
+@pytest.mark.parametrize("ej", ("210500361", "21050036123", "21O5003612"))
+@mock.patch.object(DsService, "update_ds_annotations_for_one_dotation")
+def test_accepted_dotation_card_form_refuses_an_ej_not_of_10_digits(mock_update_ds, ej):
+    user = CollegueFactory()
+    enveloppe_projet = _programmed_detr(
+        user, status=ProjetStatus.ACCEPTED, assiette=100_000, montant=20_000
+    )
+
+    response = ClientWithLoggedUserFactory(user=user).post(
+        _dotation_card_form_url(enveloppe_projet),
+        {**_unchanged_accepted_detr_data(), "ej": ej},
+        headers={"HX-Request": "true"},
+    )
+
+    assert "Le numéro d'engagement juridique doit comporter 10 chiffres." in (
+        html.unescape(response.content.decode())
+    )
+    enveloppe_projet.refresh_from_db()
+    assert enveloppe_projet.ej == ""
+    mock_update_ds.assert_not_called()
+
+
+def _unchanged_accepted_detr_data():
+    """The form data of an accepted `_programmed_detr` left as is."""
+    return {
+        "annee": 2026,
+        "assiette": "100000",
+        "montant": "20000",
+        "detr_avis_commission": "",
+    }
 
 
 @mock.patch.object(DsService, "update_ds_annotations_for_one_dotation")
@@ -620,6 +731,7 @@ def test_negative_dotation_card_form_saves_assiette_and_avis_without_dn(
         assiette=100_000,
         detr_avis_commission=None,
         notified_at=timezone.now(),
+        ej="",
     )
 
     ClientWithLoggedUserFactory(user=user).post(
@@ -629,6 +741,7 @@ def test_negative_dotation_card_form_saves_assiette_and_avis_without_dn(
             "assiette": "80000",
             "montant": "40000",
             "detr_avis_commission": "False",
+            "ej": "2105003612",
         },
         headers={"HX-Request": "true"},
     )
@@ -637,6 +750,7 @@ def test_negative_dotation_card_form_saves_assiette_and_avis_without_dn(
     assert enveloppe_projet.status == status
     assert enveloppe_projet.assiette == 80_000
     assert enveloppe_projet.montant is None
+    assert enveloppe_projet.ej == ""
     assert enveloppe_projet.detr_avis_commission is False
     assert enveloppe_projet.is_notified
     mock_update_ds.assert_not_called()
