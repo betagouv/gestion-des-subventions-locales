@@ -164,6 +164,20 @@ document
     })
   })
 
+// Export only the columns currently displayed in the table
+document.querySelectorAll('.export-btn').forEach((link) => {
+  link.addEventListener('click', () => {
+    const url = new URL(link.href)
+    const form = document.querySelector('.gsl-column-visibility-dropdown form')
+    // The link keeps the columns of a previous click.
+    url.searchParams.delete('columns')
+    new FormData(form).getAll('columns').forEach((key) => {
+      url.searchParams.append('columns', key)
+    })
+    link.href = url
+  })
+})
+
 // Persist column visibility choices via server (simulation pages)
 document
   .querySelectorAll('.gsl-column-visibility-dropdown[data-server-managed]')

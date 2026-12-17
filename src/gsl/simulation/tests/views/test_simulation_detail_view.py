@@ -1,6 +1,7 @@
 import csv
 import io
 import re
+from decimal import Decimal
 
 import pytest
 from django.test import Client
@@ -25,6 +26,7 @@ from gsl.projet.tests.factories import (
 )
 
 from ...models import SimulationProjet
+from ...table_columns import columns_for_dotation
 from ...views.simulation_views import (
     FilteredProjetsExportView,
 )
@@ -305,146 +307,114 @@ class TestNotifiedProjectDisplayOnSimulationTable:
         )
 
 
-class TestExportColumnsVisibility:
-    """Tests that the export respects the simulation's columns_visibility setting."""
+def _simulation_with_one_projet(
+    user, dotation=Dotation.DSIL, **simulation_projet_kwargs
+):
+    simulation = SimulationFactory(
+        enveloppe__dotation=dotation,
+        enveloppe__perimetre=user.perimetre,
+    )
+    SimulationProjetFactory(
+        enveloppe_projet__dotation=dotation,
+        simulation=simulation,
+        **simulation_projet_kwargs,
+    )
+    return simulation
 
-    def _export_csv(self, simulation, user):
-        req = RequestFactory(user=user)
-        view = FilteredProjetsExportView()
-        kwargs = {"slug": simulation.slug, "type": "csv"}
-        url = reverse("simulation:simulation-projets-export", kwargs=kwargs)
-        request = req.get(url)
-        request.resolver_match = resolve(url)
-        view.request = request
-        view.kwargs = kwargs
-        response = view.get(request)
+
+DETR_COLUMNS = ["seuil-commission-detr", "avis-commission-detr"]
+
+
+def _export(simulation, user, export_type="csv", **query_params):
+    kwargs = {"slug": simulation.slug, "type": export_type}
+    url = reverse("simulation:simulation-projets-export", kwargs=kwargs)
+    request = RequestFactory(user=user).get(url, data=query_params)
+    request.resolver_match = resolve(url)
+    view = FilteredProjetsExportView()
+    view.request = request
+    view.kwargs = kwargs
+    return view.get(request)
+
+
+def _csv_rows(response):
+    content = response.content.decode("utf-8")
+    return list(csv.reader(io.StringIO(content)))
+
+
+class TestExportColumns:
+    def test_export_only_requested_columns(self):
+        user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
+        simulation = _simulation_with_one_projet(user)
+
+        response = _export(simulation, user, columns=["date-depot", "arrondissement"])
+
+        headers = _csv_rows(response)[0]
+        assert headers == ["Date de dépôt", "Intitulé du projet", "Arrondissement"]
+
+    def test_export_without_requested_columns_keeps_only_unhideable_ones(self):
+        user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
+        simulation = _simulation_with_one_projet(user)
+
+        response = _export(simulation, user)
+
+        headers = _csv_rows(response)[0]
+        assert headers == ["Intitulé du projet"]
+
+    def test_export_detr_columns_of_a_detr_simulation(self):
+        user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
+        simulation = _simulation_with_one_projet(user, Dotation.DETR)
+
+        response = _export(simulation, user, columns=DETR_COLUMNS)
+
+        headers = _csv_rows(response)[0]
+        assert headers == [
+            "Intitulé du projet",
+            "Montant demandé supérieur à 100 000€ ?",
+            "Avis de la commission",
+        ]
+
+    def test_export_ignores_detr_columns_of_a_dsil_simulation(self):
+        user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
+        simulation = _simulation_with_one_projet(user, Dotation.DSIL)
+
+        response = _export(simulation, user, columns=DETR_COLUMNS)
+
+        headers = _csv_rows(response)[0]
+        assert headers == ["Intitulé du projet"]
+
+
+class TestExportContent:
+    @pytest.mark.parametrize("export_type", ("csv", "xlsx", "xls", "ods"))
+    def test_export_with_every_column(self, export_type):
+        user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
+        simulation = _simulation_with_one_projet(user)
+        every_column = [
+            column.css_key for column in columns_for_dotation(simulation.dotation)
+        ]
+
+        response = _export(simulation, user, export_type, columns=every_column)
+
         assert response.status_code == 200
-        csv_content = response.content.decode("utf-8")
-        return list(csv.reader(io.StringIO(csv_content), delimiter=";"))
 
-    def test_export_with_hidden_columns_excludes_them(self):
-        perimetre = PerimetreDepartementalFactory()
-        user = CollegueFactory(perimetre=perimetre)
-        simulation = SimulationFactory(
-            title="Export Test",
-            enveloppe__dotation=Dotation.DSIL,
-            enveloppe__perimetre=perimetre,
-            columns_visibility={
-                "date-depot": True,
-                "demandeur": False,
-                "arrondissement": False,
-                "comment-1": False,
-            },
-        )
-        SimulationProjetFactory(
-            enveloppe_projet__dotation=Dotation.DSIL,
-            simulation=simulation,
+    def test_csv_cells_are_converted(self):
+        user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
+        simulation = _simulation_with_one_projet(
+            user,
+            montant=Decimal("1234.50"),
+            status=SimulationProjet.STATUS_ACCEPTED,
         )
 
-        csv_lines = self._export_csv(simulation, user)
-        headers = csv_lines[0]
-
-        assert "Date de dépôt du dossier" in headers
-        assert "Demandeur" not in headers
-        assert "Arrondissement du demandeur" not in headers
-        assert "Commentaire 1" not in headers
-
-    def test_export_with_null_visibility_hides_non_default_columns(self):
-        perimetre = PerimetreDepartementalFactory()
-        user = CollegueFactory(perimetre=perimetre)
-        simulation = SimulationFactory(
-            title="Default Export",
-            enveloppe__dotation=Dotation.DSIL,
-            enveloppe__perimetre=perimetre,
-            columns_visibility=None,
-        )
-        SimulationProjetFactory(
-            enveloppe_projet__dotation=Dotation.DSIL,
-            simulation=simulation,
+        response = _export(
+            simulation,
+            user,
+            columns=["montant-retenu", "statut", "completed-dossier"],
         )
 
-        csv_lines = self._export_csv(simulation, user)
-        headers = csv_lines[0]
-
-        # displayed_by_default=False columns should be excluded
-        assert "Arrondissement du demandeur" not in headers
-        assert "Date de début des travaux" not in headers
-        assert "Date de fin des travaux" not in headers
-        assert "Champ libre 1" not in headers
-        assert "Budget vert (demandeur)" not in headers
-        assert "Dossier complet" not in headers
-        assert "Commentaire 1" not in headers
-        assert "Commentaire 2" not in headers
-        assert "Commentaire 3" not in headers
-        # displayed_by_default=True columns should be included
-        assert "Date de dépôt du dossier" in headers
-        assert "Demandeur" in headers
-        assert "Montant prévisionnel accordé" in headers
-
-    def test_export_with_nom_demandeur_visibility(self):
-        perimetre = PerimetreDepartementalFactory()
-        user = CollegueFactory(perimetre=perimetre)
-        simulation = SimulationFactory(
-            title="Nom Demandeur",
-            enveloppe__dotation=Dotation.DSIL,
-            enveloppe__perimetre=perimetre,
-            columns_visibility={
-                "nom-demandeur": True,
-            },
-        )
-        SimulationProjetFactory(
-            enveloppe_projet__dotation=Dotation.DSIL,
-            simulation=simulation,
-        )
-
-        csv_lines = self._export_csv(simulation, user)
-        headers = csv_lines[0]
-
-        assert "Nom et prénom du demandeur" in headers
-
-    def test_export_hides_nom_demandeur_when_not_visible(self):
-        perimetre = PerimetreDepartementalFactory()
-        user = CollegueFactory(perimetre=perimetre)
-        simulation = SimulationFactory(
-            title="Nom Demandeur Hidden",
-            enveloppe__dotation=Dotation.DSIL,
-            enveloppe__perimetre=perimetre,
-            columns_visibility={
-                "nom-demandeur": False,
-            },
-        )
-        SimulationProjetFactory(
-            enveloppe_projet__dotation=Dotation.DSIL,
-            simulation=simulation,
-        )
-
-        csv_lines = self._export_csv(simulation, user)
-        headers = csv_lines[0]
-
-        assert "Nom et prénom du demandeur" not in headers
-
-    def test_export_detr_includes_detr_specific_fields(self):
-        perimetre = PerimetreDepartementalFactory()
-        user = CollegueFactory(perimetre=perimetre)
-        simulation = SimulationFactory(
-            title="DETR Export",
-            enveloppe__dotation=Dotation.DETR,
-            enveloppe__perimetre=perimetre,
-            columns_visibility={"date-depot": False},
-        )
-        SimulationProjetFactory(
-            enveloppe_projet__dotation=Dotation.DETR,
-            simulation=simulation,
-        )
-
-        csv_lines = self._export_csv(simulation, user)
-        headers = csv_lines[0]
-
-        # DETR-specific fields always present
-        assert "Montant demandé supérieur à 100 000€ ?" in headers
-        assert "Avis de la commission" in headers
-        # Hidden column excluded
-        assert "Date de dépôt du dossier" not in headers
+        headers, row = _csv_rows(response)
+        cells = dict(zip(headers, row))
+        assert cells["Montant prévisionnel accordé (€)"] == "1234.50"
+        assert cells["Statut"] == "✅ Accepté"
+        assert cells["Dossier complet"] == "Oui"
 
 
 class TestFilterPersistence:

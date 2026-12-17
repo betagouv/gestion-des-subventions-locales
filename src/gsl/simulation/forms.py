@@ -23,6 +23,7 @@ from .models import (
     Simulation,
     SimulationProjet,
 )
+from .table_columns import columns_for_dotation
 
 logger = getLogger(__name__)
 
@@ -432,10 +433,11 @@ class SimulationColumnsVisibilityForm(forms.ModelForm):
         fields = ("columns_visibility",)
 
     def clean_columns_visibility(self):
+        displayed = set(self.data.getlist("columns"))
         return {
-            key: value == "true"
-            for key, value in self.data.items()
-            if key != "csrfmiddlewaretoken"
+            column.css_key: column.css_key in displayed
+            for column in columns_for_dotation(self.instance.dotation)
+            if column.hideable
         }
 
 

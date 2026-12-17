@@ -1,46 +1,48 @@
 from dataclasses import dataclass
-from enum import Enum
-from typing import Callable, Optional
+from enum import StrEnum
+from functools import cached_property
+from typing import Optional
 
+from django.template import Variable
 from django.utils.html import format_html
+from django.utils.timezone import localdate
 
-from dn.sync.models import ANNUAIRE_ENTREPRISE_URL, Dossier
-
-
-class StickyPosition(Enum):
-    LEFT_1 = "left-1"
-    LEFT_2 = "left-2"
-    LEFT_3 = "left-3"
-    RIGHT_1 = "right-1"
-    RIGHT_2 = "right-2"
-
-
-class TextAlign(Enum):
-    LEFT = "left"
-    RIGHT = "right"
-    CENTER = "center"
+from dn.sync.models import ANNUAIRE_ENTREPRISE_URL, Dossier, Dotation
+from gsl.core.templatetags.gsl_filters import (
+    euro_value,
+    format_demandeur_nom,
+    percent_value,
+)
+from gsl.projet.constants import NotificationStatus
 
 
-class ColumnWidth(Enum):
+class StickyPosition(StrEnum):
+    LEFT_1 = "gsl-projet-table__sticky-left-1"
+    LEFT_2 = "gsl-projet-table__sticky-left-2"
+    LEFT_3 = "gsl-projet-table__sticky-left-3"
+    RIGHT_1 = "gsl-projet-table__sticky-right-1"
+    RIGHT_2 = "gsl-projet-table__sticky-right-2"
+
+
+class TextAlign(StrEnum):
+    RIGHT = "gsl-money"
+    CENTER = "fr-cell--center"
+
+
+class ColumnWidth(StrEnum):
     MIN_105 = "gsl-col--105px-min"
     MIN_140 = "gsl-col--140px-min"
     MIN_180 = "gsl-col--180px-min"
 
 
-COMMON_CELL_TEMPLATE = "gsl_core/table_cells/_common_cell.html"
-
-
 @dataclass(frozen=True)
 class CellLink:
-    url_getter: Callable
     fr_link: bool = False
     new_tab: bool = False
     nowrap: bool = False
     title: Optional[str] = None
     title_from_value: bool = False
     keep_querystring: bool = False
-    # Callable receiving context, returns dict of extra querystring params
-    querystring_extras_getter: Optional[Callable] = None
 
     @property
     def resolved_title(self) -> str:
@@ -60,53 +62,54 @@ class CellLink:
         return " ".join(parts)
 
 
-@dataclass(frozen=True)
 class Column:
     key: str
     label: str
-    template_name: str = ""
 
-    # Getter-based rendering (alternative to template_name)
-    getter: Optional[Callable] = None
+    # Dotted path resolved against the row context, as in a template
+    path: Optional[str] = None
 
-    # Other-dotation row rendering: receives context with "other_dotation"
-    other_dotation_getter: Optional[Callable] = None
-
-    # Link rendering (alternative to custom template for linked values)
+    template_name: str = "gsl_core/table_cells/_common_cell.html"
     link: Optional[CellLink] = None
+    dotations: frozenset[Dotation] = frozenset(Dotation)
 
-    # Per-dotation rendering: row template loops over enveloppe_projets
+    # The row template loops over the projet's enveloppe_projets
     per_dotation: bool = False
 
-    # Styling
     text_align: Optional[TextAlign] = None
     max_3_lines: bool = False
-    linebreaks: bool = False
     width: Optional[ColumnWidth] = None
 
-    # Column visibility toggle
     hideable: bool = True
-    displayed_by_default: Optional[bool] = True
+    displayed_by_default: bool = True
 
-    # Existing fields
     sticky: Optional[StickyPosition] = None
+    td_class: Optional[str] = None
     aggregate_key: Optional[str] = None
     aggregate_id: Optional[str] = None
-    header_template_name: Optional[str] = None
     header_help_text: Optional[str] = None
 
-    # Sorting: maps to the `?order=` GET param name (e.g., "date", "cout")
+    # Name of the `?order=` GET param (e.g., "date", "cout")
     sort_param: Optional[str] = None
 
-    def __post_init__(self):
-        if not self.template_name and not self.getter:
-            raise ValueError(
-                f"Column '{self.key}' must have either template_name or getter"
-            )
+    @cached_property
+    def _variable(self) -> Variable:
+        return Variable(self.path)
 
-    @property
-    def resolved_template_name(self) -> str:
-        return self.template_name or COMMON_CELL_TEMPLATE
+    def value(self, context):
+        return self._variable.resolve(context)
+
+    def to_html(self, value):
+        return value
+
+    def to_export(self, value):
+        return value
+
+    def link_url(self, context) -> Optional[str]:
+        return None
+
+    def other_dotation_value(self, context):
+        return None
 
     @property
     def css_key(self) -> str:
@@ -117,109 +120,131 @@ class Column:
         return f"gsl-col--{self.css_key}"
 
     @property
-    def sticky_class(self) -> str:
-        if self.sticky is None:
-            return ""
-        return f"gsl-projet-table__sticky-{self.sticky.value}"
-
-    @property
-    def align_class(self) -> str:
-        if self.text_align == TextAlign.RIGHT:
-            return "gsl-money"
-        if self.text_align == TextAlign.CENTER:
-            return "fr-cell--center"
-        return ""
-
-    @property
-    def width_class(self) -> str:
-        if self.width is None:
-            return ""
-        return self.width.value
-
-    @property
     def th_classes(self) -> str:
-        return " ".join(
-            filter(None, [self.css_class, self.sticky_class, self.width_class])
-        )
+        return self._classes(self.sticky, self.width)
 
     @property
     def td_classes(self) -> str:
+        return self._classes(self.sticky, self.text_align, self.width, self.td_class)
+
+    def _classes(self, *classes) -> str:
         return " ".join(
-            filter(
-                None,
-                [
-                    self.css_class,
-                    self.sticky_class,
-                    self.align_class,
-                    self.width_class,
-                ],
-            )
+            str(css_class) for css_class in (self.css_class, *classes) if css_class
         )
 
-    @property
-    def has_other_dotation_getter(self) -> bool:
-        return self.other_dotation_getter is not None
+
+class MoneyColumn(Column):
+    decimals = 0
+    text_align = TextAlign.RIGHT
+
+    def to_html(self, value):
+        return euro_value(value, self.decimals)
 
 
-# Shared column instances used across multiple tables
+class PercentColumn(Column):
+    decimals = 2
+    text_align = TextAlign.RIGHT
+
+    def value(self, context):
+        taux = super().value(context)
+        return None if taux is None else round(taux, self.decimals)
+
+    def to_html(self, value):
+        return percent_value(value, self.decimals)
 
 
-# Lazy import to avoid circular dependency
-def _format_demandeur_nom(name):
-    from gsl.core.templatetags.gsl_filters import format_demandeur_nom
+class DateColumn(Column):
+    text_align = TextAlign.CENTER
 
-    return format_demandeur_nom(name)
+    def to_html(self, value):
+        return value.strftime("%d/%m/%Y") if value else "—"
 
 
-COLUMN_INTITULE = Column(
-    key="intitule",
-    label="Intitulé du projet",
-    getter=lambda ctx: ctx["projet"].dossier_ds.projet_intitule,
-    other_dotation_getter=lambda ctx: (
-        f"Informations pour la dotation {ctx['other_dotation'].dotation}"
-    ),
-    link=CellLink(
-        url_getter=lambda ctx: ctx["row_url"],
-        fr_link=True,
-        keep_querystring=True,
-        title_from_value=True,
-    ),
-    hideable=False,
-    sticky=StickyPosition.LEFT_2,
-)
+class YesNoColumn(Column):
+    template_name = "gsl_core/table_cells/_yes_no_cell.html"
+    text_align = TextAlign.CENTER
 
-COLUMN_NUMERO_DN = Column(
-    key="numero_dn",
-    label="N° D.N.",
-    getter=lambda ctx: ctx["projet"].dossier_ds.ds_number,
-    link=CellLink(
-        url_getter=lambda ctx: ctx["projet"].dossier_ds.url_on_ds,
-        new_tab=True,
-        nowrap=True,
-        title="Voir le dossier sur Démarche Numérique",
-    ),
-    sticky=StickyPosition.LEFT_3,
-    sort_param="numero_dn",
-)
+    def to_export(self, value):
+        if value is None:
+            return None
+        return "Oui" if value else "Non"
 
-COLUMN_DEMANDEUR = Column(
-    key="demandeur",
-    label="Demandeur",
-    getter=lambda ctx: _format_demandeur_nom(
-        ctx["projet"].dossier_ds.ds_demandeur.raison_sociale
-    ),
-    max_3_lines=True,
-    sort_param="demandeur",
-)
 
-COLUMN_NOTIFICATION = Column(
-    key="notification",
-    label="Notification",
-    template_name="gsl_core/table_cells/notification.html",
-    per_dotation=True,
-    sticky=StickyPosition.RIGHT_2,
-    text_align=TextAlign.CENTER,
-)
+class ListColumn(Column):
+    template_name = "gsl_core/table_cells/_list_cell.html"
+    width = ColumnWidth.MIN_180
+
+    def to_export(self, value):
+        if value is None:
+            return None
+        return ", ".join(str(item) for item in value)
+
+
+class ChoiceColumn(Column):
+    def to_export(self, value):
+        return value.label if value else None
+
+
+class LongTextColumn(Column):
+    template_name = "gsl_core/table_cells/_long_text_cell.html"
+    displayed_by_default = False
+
+
+class DashIfEmptyMixin:
+    def to_html(self, value):
+        return value or "-"
+
+
+class Intitule(Column):
+    key = "intitule"
+    label = "Intitulé du projet"
+    path = "projet.dossier_ds.projet_intitule"
+    link = CellLink(fr_link=True, keep_querystring=True, title_from_value=True)
+    hideable = False
+    sticky = StickyPosition.LEFT_2
+
+    def link_url(self, context):
+        return context["row_url"]
+
+    def other_dotation_value(self, context):
+        return f"Informations pour la dotation {context['other_dotation'].dotation}"
+
+
+class NumeroDn(Column):
+    key = "numero_dn"
+    label = "N° D.N."
+    path = "projet.dossier_ds.ds_number"
+    link = CellLink(
+        new_tab=True, nowrap=True, title="Voir le dossier sur Démarche Numérique"
+    )
+    sticky = StickyPosition.LEFT_3
+    sort_param = "numero_dn"
+
+    def link_url(self, context):
+        return context["projet"].dossier_ds.url_on_ds
+
+
+class Demandeur(Column):
+    key = "demandeur"
+    label = "Demandeur"
+    max_3_lines = True
+    sort_param = "demandeur"
+
+    def value(self, context):
+        return format_demandeur_nom(
+            context["projet"].dossier_ds.ds_demandeur.raison_sociale
+        )
+
+
+class Notification(ChoiceColumn):
+    key = "notification"
+    label = "Notification"
+    template_name = "gsl_core/table_cells/notification.html"
+    sticky = StickyPosition.RIGHT_2
+
+    def value(self, context):
+        status = context["enveloppe_projet"].notification_status
+        return NotificationStatus(status) if status else None
 
 
 def _categorie_for_enveloppe_projet(enveloppe_projet):
@@ -238,232 +263,211 @@ def _categorie_for_enveloppe_projet(enveloppe_projet):
     return ""
 
 
-def get_categorie(context):
-    return _categorie_for_enveloppe_projet(context.get("enveloppe_projet"))
+class Categorie(Column):
+    key = "categorie"
+    label = "Catégorie d'opération"
+    max_3_lines = True
+    width = ColumnWidth.MIN_140
+
+    def value(self, context):
+        return _categorie_for_enveloppe_projet(context.get("enveloppe_projet"))
+
+    def other_dotation_value(self, context):
+        return _categorie_for_enveloppe_projet(context["other_dotation"])
 
 
-COLUMN_CATEGORIE = Column(
-    key="categorie",
-    label="Catégorie d'opération",
-    getter=get_categorie,
-    other_dotation_getter=lambda ctx: _categorie_for_enveloppe_projet(
-        ctx["other_dotation"]
-    ),
-    max_3_lines=True,
-    width=ColumnWidth.MIN_140,
-)
+class DateDepot(DateColumn):
+    key = "date_depot"
+    label = "Date de dépôt"
+    sticky = StickyPosition.LEFT_1
+    sort_param = "date"
 
-COLUMN_DATE_DEPOT = Column(
-    key="date_depot",
-    label="Date de dépôt",
-    template_name="gsl_core/table_cells/date_depot.html",
-    sticky=StickyPosition.LEFT_1,
-    text_align=TextAlign.CENTER,
-    sort_param="date",
-)
-
-COLUMN_DOTATIONS_SOLLICITEES = Column(
-    key="dotations_sollicitees",
-    label="Dotations sollicitées",
-    getter=lambda ctx: " et ".join(ctx["projet"].dossier_ds.dotations_demande),
-    displayed_by_default=False,
-)
+    def value(self, context):
+        date_depot = context["projet"].dossier_ds.ds_date_depot
+        return localdate(date_depot) if date_depot else None
 
 
-def _format_date_or_dash(date):
-    return date.strftime("%d/%m/%Y") if date else "—"
+class DotationsSollicitees(Column):
+    key = "dotations_sollicitees"
+    label = "Dotations sollicitées"
+    displayed_by_default = False
+
+    def value(self, context):
+        return " et ".join(context["projet"].dossier_ds.dotations_demande)
 
 
-COLUMN_DATE_DEBUT_PROJET = Column(
-    key="date_debut_projet",
-    label="Date de commencement de l'opération",
-    getter=lambda ctx: _format_date_or_dash(ctx["projet"].dossier_ds.date_debut),
-    displayed_by_default=False,
-    text_align=TextAlign.CENTER,
-    sort_param="date_debut",
-)
-
-COLUMN_DATE_FIN_PROJET = Column(
-    key="date_achevement",
-    label="Date prévisionnelle d'achèvement de l'opération",
-    getter=lambda ctx: _format_date_or_dash(ctx["projet"].dossier_ds.date_achevement),
-    displayed_by_default=False,
-    text_align=TextAlign.CENTER,
-    sort_param="date_fin",
-)
-
-COLUMN_ARRONDISSEMENT = Column(
-    key="arrondissement",
-    label="Arrondissement",
-    getter=lambda ctx: (
-        "-"
-        if ctx["projet"].dossier_ds.porteur_de_projet_arrondissement is None
-        else ctx["projet"].dossier_ds.porteur_de_projet_arrondissement.name
-    ),
-    displayed_by_default=False,
-    text_align=TextAlign.CENTER,
-    sort_param="arrondissement",
-)
+class DateDebutProjet(DateColumn):
+    key = "date_debut_projet"
+    label = "Date de commencement de l'opération"
+    path = "projet.dossier_ds.date_debut"
+    displayed_by_default = False
+    sort_param = "date_debut"
 
 
-def _get_epci_cell(ctx):
-    epci_raw = ctx["projet"].dossier_ds.porteur_de_projet_epci
-    if not epci_raw:
-        return "-"
-    parts = epci_raw.split(" - ", 1)
-    if len(parts) == 2:
-        code, name = parts
-        url = f"{ANNUAIRE_ENTREPRISE_URL}{code}"
-        return format_html(
-            '<a href="{}" target="_blank" rel="noreferrer noopener">{}</a>', url, name
-        )
-    return epci_raw
+class DateFinProjet(DateColumn):
+    key = "date_achevement"
+    label = "Date prévisionnelle d'achèvement de l'opération"
+    path = "projet.dossier_ds.date_achevement"
+    displayed_by_default = False
+    sort_param = "date_fin"
 
 
-COLUMN_EPCI = Column(
-    key="epci",
-    label="EPCI",
-    getter=_get_epci_cell,
-    displayed_by_default=False,
-    width=ColumnWidth.MIN_140,
-    sort_param="epci",
-)
+class Arrondissement(DashIfEmptyMixin, Column):
+    key = "arrondissement"
+    label = "Arrondissement"
+    displayed_by_default = False
+    text_align = TextAlign.CENTER
+    sort_param = "arrondissement"
 
-COLUMN_NOM_DEMANDEUR = Column(
-    key="nom_demandeur",
-    label="Nom du demandeur",
-    getter=lambda ctx: ctx["projet"].dossier_ds.porteur_fullname,
-    displayed_by_default=False,
-    text_align=TextAlign.CENTER,
-    sort_param="nom_demandeur",
-)
-
-COLUMN_BUDGET_VERT_DEMANDEUR = Column(
-    key="budget_vert_demandeur",
-    label="Budget vert (demandeur)",
-    getter=lambda ctx: ctx["projet"].dossier_ds.environnement_transition_eco,
-    template_name="gsl_core/table_cells/_yes_no_cell.html",
-    displayed_by_default=False,
-    text_align=TextAlign.CENTER,
-)
-
-COLUMN_BUDGET_VERT_INSTRUCTEUR = Column(
-    key="budget_vert_instructeur",
-    label="Budget vert (instructeur)",
-    getter=lambda ctx: ctx["projet"].is_budget_vert,
-    template_name="gsl_core/table_cells/_yes_no_cell.html",
-    displayed_by_default=False,
-    text_align=TextAlign.CENTER,
-)
-
-COLUMN_COFINANCEMENTS = Column(
-    key="cofinancements",
-    label="Co-financements sollicités",
-    getter=lambda ctx: ctx["projet"].dossier_ds.cofinancements_avec_montants,
-    template_name="gsl_core/table_cells/cofinancements.html",
-    displayed_by_default=False,
-    width=ColumnWidth.MIN_180,
-)
+    def value(self, context):
+        arrondissement = context["projet"].dossier_ds.porteur_de_projet_arrondissement
+        return arrondissement.name if arrondissement else None
 
 
-COLUMN_ZONAGE = Column(
-    key="zonage",
-    label="Zonage",
-    getter=lambda ctx: ctx["projet"].dossier_ds.zonages,
-    template_name="gsl_core/table_cells/_list_cell.html",
-    displayed_by_default=False,
-    width=ColumnWidth.MIN_180,
-)
+class Epci(Column):
+    key = "epci"
+    label = "EPCI"
+    path = "projet.dossier_ds.porteur_de_projet_epci"
+    displayed_by_default = False
+    width = ColumnWidth.MIN_140
+    sort_param = "epci"
+
+    def to_html(self, value):
+        if not value:
+            return "-"
+        parts = value.split(" - ", 1)
+        if len(parts) == 2:
+            code, name = parts
+            url = f"{ANNUAIRE_ENTREPRISE_URL}{code}"
+            return format_html(
+                '<a href="{}" target="_blank" rel="noreferrer noopener">{}</a>',
+                url,
+                name,
+            )
+        return value
 
 
-COLUMN_CONTRACTUALISATION = Column(
-    key="contractualisation",
-    label="Contractualisation",
-    getter=lambda ctx: ctx["projet"].dossier_ds.contractualisations,
-    template_name="gsl_core/table_cells/_list_cell.html",
-    displayed_by_default=False,
-    width=ColumnWidth.MIN_180,
-)
+class NomDemandeur(Column):
+    key = "nom_demandeur"
+    label = "Nom du demandeur"
+    path = "projet.dossier_ds.porteur_fullname"
+    displayed_by_default = False
+    text_align = TextAlign.CENTER
+    sort_param = "nom_demandeur"
 
 
-COLUMN_COMPLETED_DOSSIER = Column(
-    key="completed_dossier",
-    label="Dossier complet",
-    getter=lambda ctx: (
-        ctx["projet"].dossier_ds.ds_state != Dossier.State.EN_CONSTRUCTION
-    ),
-    template_name="gsl_core/table_cells/_yes_no_cell.html",
-    displayed_by_default=False,
-    text_align=TextAlign.CENTER,
-    header_help_text="Non complet signifie que le dossier est en construction sur DN.",
-)
+class BudgetVertDemandeur(YesNoColumn):
+    key = "budget_vert_demandeur"
+    label = "Budget vert (demandeur)"
+    path = "projet.dossier_ds.environnement_transition_eco"
+    displayed_by_default = False
 
-COLUMN_PRIORITY = Column(
-    key="priority",
-    label="Priorité",
-    getter=lambda ctx: (
-        (
-            ctx["projet"].dossier_ds.demande_priorite_dsil_detr
-            if ctx["projet"].dossier_ds
-            else None
-        )
-        or "-"
-    ),
-    displayed_by_default=False,
-    text_align=TextAlign.CENTER,
-    sort_param="priorite",
-)
 
-COLUMN_COMMENT_1 = Column(
-    key="comment_1",
-    label="Commentaire 1",
-    getter=lambda ctx: ctx["projet"].comment_1,
-    displayed_by_default=False,
-    max_3_lines=True,
-    linebreaks=True,
-)
+class BudgetVertInstructeur(YesNoColumn):
+    key = "budget_vert_instructeur"
+    label = "Budget vert (instructeur)"
+    path = "projet.is_budget_vert"
+    displayed_by_default = False
 
-COLUMN_COMMENT_2 = Column(
-    key="comment_2",
-    label="Commentaire 2",
-    getter=lambda ctx: ctx["projet"].comment_2,
-    displayed_by_default=False,
-    max_3_lines=True,
-    linebreaks=True,
-)
 
-COLUMN_COMMENT_3 = Column(
-    key="comment_3",
-    label="Commentaire 3",
-    getter=lambda ctx: ctx["projet"].comment_3,
-    displayed_by_default=False,
-    max_3_lines=True,
-    linebreaks=True,
-)
+class Cofinancements(ListColumn):
+    key = "cofinancements"
+    label = "Co-financements sollicités"
+    path = "projet.dossier_ds.cofinancements_avec_montants"
+    displayed_by_default = False
 
-COLUMN_ANNOTATIONS_CHAMP_LIBRE_1 = Column(
-    key="annotations_champ_libre_1",
-    label="Annotations DN 1",
-    getter=lambda ctx: ctx["projet"].dossier_ds.annotations_champ_libre_1,
-    displayed_by_default=False,
-    max_3_lines=True,
-    linebreaks=True,
-)
+    def value(self, context):
+        return [
+            f"{cofinancement['nom']} : {euro_value(cofinancement['montant'])}€"
+            if cofinancement["montant"]
+            else cofinancement["nom"]
+            for cofinancement in super().value(context)
+        ]
 
-COLUMN_ANNOTATIONS_CHAMP_LIBRE_2 = Column(
-    key="annotations_champ_libre_2",
-    label="Annotations DN 2",
-    getter=lambda ctx: ctx["projet"].dossier_ds.annotations_champ_libre_2,
-    displayed_by_default=False,
-    max_3_lines=True,
-    linebreaks=True,
-)
 
-COLUMN_ANNOTATIONS_CHAMP_LIBRE_3 = Column(
-    key="annotations_champ_libre_3",
-    label="Annotations DN 3",
-    getter=lambda ctx: ctx["projet"].dossier_ds.annotations_champ_libre_3,
-    displayed_by_default=False,
-    max_3_lines=True,
-    linebreaks=True,
-)
+class Zonage(ListColumn):
+    key = "zonage"
+    label = "Zonage"
+    path = "projet.dossier_ds.zonages"
+    displayed_by_default = False
+
+
+class Contractualisation(ListColumn):
+    key = "contractualisation"
+    label = "Contractualisation"
+    path = "projet.dossier_ds.contractualisations"
+    displayed_by_default = False
+
+
+class CompletedDossier(YesNoColumn):
+    key = "completed_dossier"
+    label = "Dossier complet"
+    displayed_by_default = False
+    header_help_text = "Non complet signifie que le dossier est en construction sur DN."
+
+    def value(self, context):
+        return context["projet"].dossier_ds.ds_state != Dossier.State.EN_CONSTRUCTION
+
+
+class SeuilCommissionDetr(YesNoColumn):
+    key = "seuil_commission_detr"
+    label = "Montant demandé supérieur à 100 000€ ?"
+    path = "projet.demande_montant_is_greater_than_min_montant_for_detr_commission"
+    dotations = frozenset({Dotation.DETR})
+    displayed_by_default = False
+
+
+class AvisCommissionDetr(YesNoColumn):
+    key = "avis_commission_detr"
+    label = "Avis de la commission"
+    path = "enveloppe_projet.detr_avis_commission"
+    dotations = frozenset({Dotation.DETR})
+    displayed_by_default = False
+
+
+class Priority(DashIfEmptyMixin, Column):
+    key = "priority"
+    label = "Priorité"
+    displayed_by_default = False
+    text_align = TextAlign.CENTER
+    sort_param = "priorite"
+
+    def value(self, context):
+        dossier_ds = context["projet"].dossier_ds
+        return dossier_ds.demande_priorite_dsil_detr if dossier_ds else None
+
+
+class Comment1(LongTextColumn):
+    key = "comment_1"
+    label = "Commentaire 1"
+    path = "projet.comment_1"
+
+
+class Comment2(LongTextColumn):
+    key = "comment_2"
+    label = "Commentaire 2"
+    path = "projet.comment_2"
+
+
+class Comment3(LongTextColumn):
+    key = "comment_3"
+    label = "Commentaire 3"
+    path = "projet.comment_3"
+
+
+class AnnotationsChampLibre1(LongTextColumn):
+    key = "annotations_champ_libre_1"
+    label = "Annotations DN 1"
+    path = "projet.dossier_ds.annotations_champ_libre_1"
+
+
+class AnnotationsChampLibre2(LongTextColumn):
+    key = "annotations_champ_libre_2"
+    label = "Annotations DN 2"
+    path = "projet.dossier_ds.annotations_champ_libre_2"
+
+
+class AnnotationsChampLibre3(LongTextColumn):
+    key = "annotations_champ_libre_3"
+    label = "Annotations DN 3"
+    path = "projet.dossier_ds.annotations_champ_libre_3"

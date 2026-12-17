@@ -211,17 +211,14 @@ def active_sort_label(columns, current_order):
 
 @register.simple_tag(takes_context=True)
 def column_link_url(context, column):
-    url = column.link.url_getter(context)
+    url = column.link_url(context)
     if not url:
         return ""
 
     if column.link.keep_querystring:
         request = context.get("request")
         if request:
-            qd = request.GET.copy()
-            if column.link.querystring_extras_getter:
-                qd.update(column.link.querystring_extras_getter(context))
-            qs = qd.urlencode()
+            qs = request.GET.urlencode()
             if qs:
                 url = f"{url}?{qs}"
 
@@ -230,12 +227,12 @@ def column_link_url(context, column):
 
 @register.simple_tag(takes_context=True)
 def column_cell_value(context, column):
-    return column.getter(context)
+    return column.to_html(column.value(context))
 
 
 @register.simple_tag(takes_context=True)
 def other_dotation_cell_value(context, column):
-    return column.other_dotation_getter(context)
+    return column.other_dotation_value(context)
 
 
 @register.filter

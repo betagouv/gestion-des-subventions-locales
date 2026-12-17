@@ -9,6 +9,7 @@ from gsl.core.tests.factories import (
 )
 from gsl.programmation.tests.factories import DetrEnveloppeFactory
 
+from ..table_columns import columns_for_dotation
 from .factories import SimulationFactory
 
 
@@ -52,42 +53,32 @@ def _url(simulation):
 def test_post_valid_columns_visibility(client_in_perimetre, simulation):
     response = client_in_perimetre.post(
         _url(simulation),
-        {"date-depot": "false", "demandeur": "true"},
+        {"columns": ["demandeur", "unknown-column"]},
     )
     assert response.status_code == 204
     simulation.refresh_from_db()
-    assert simulation.columns_visibility == {"date-depot": False, "demandeur": True}
-
-
-@pytest.mark.django_db
-def test_post_invalid_key_returns_400(client_in_perimetre, simulation):
-    response = client_in_perimetre.post(
-        _url(simulation),
-        {"unknown-column": "true"},
-    )
-    assert response.status_code == 400
+    assert simulation.columns_visibility == {
+        column.css_key: column.css_key == "demandeur"
+        for column in columns_for_dotation(simulation.dotation)
+        if column.hideable
+    }
 
 
 @pytest.mark.django_db
 def test_unauthorized_user_gets_404(client_outside_perimetre, simulation):
     response = client_outside_perimetre.post(
         _url(simulation),
-        {"date-depot": "false"},
+        {"columns": ["demandeur"]},
     )
     assert response.status_code == 404
 
 
 @pytest.mark.django_db
 def test_columns_visibility_persists_across_updates(client_in_perimetre, simulation):
-    client_in_perimetre.post(
-        _url(simulation),
-        {"date-depot": "false", "demandeur": "true"},
-    )
+    client_in_perimetre.post(_url(simulation), {"columns": ["demandeur"]})
 
-    client_in_perimetre.post(
-        _url(simulation),
-        {"date-depot": "true", "demandeur": "false"},
-    )
+    client_in_perimetre.post(_url(simulation), {"columns": ["date-depot"]})
 
     simulation.refresh_from_db()
-    assert simulation.columns_visibility == {"date-depot": True, "demandeur": False}
+    assert simulation.columns_visibility["date-depot"] is True
+    assert simulation.columns_visibility["demandeur"] is False

@@ -2,203 +2,154 @@ from urllib.parse import urlencode
 
 from django.utils.html import format_html, format_html_join
 
+from gsl.core import table_columns as core_columns
 from gsl.core.table_columns import (
-    COLUMN_ANNOTATIONS_CHAMP_LIBRE_1,
-    COLUMN_ANNOTATIONS_CHAMP_LIBRE_2,
-    COLUMN_ANNOTATIONS_CHAMP_LIBRE_3,
-    COLUMN_ARRONDISSEMENT,
-    COLUMN_BUDGET_VERT_DEMANDEUR,
-    COLUMN_BUDGET_VERT_INSTRUCTEUR,
-    COLUMN_CATEGORIE,
-    COLUMN_COFINANCEMENTS,
-    COLUMN_COMMENT_1,
-    COLUMN_COMMENT_2,
-    COLUMN_COMMENT_3,
-    COLUMN_COMPLETED_DOSSIER,
-    COLUMN_CONTRACTUALISATION,
-    COLUMN_DATE_DEBUT_PROJET,
-    COLUMN_DATE_FIN_PROJET,
-    COLUMN_DEMANDEUR,
-    COLUMN_DOTATIONS_SOLLICITEES,
-    COLUMN_EPCI,
-    COLUMN_NOM_DEMANDEUR,
-    COLUMN_NUMERO_DN,
-    COLUMN_PRIORITY,
-    COLUMN_ZONAGE,
     CellLink,
     Column,
     ColumnWidth,
+    MoneyColumn,
+    PercentColumn,
     StickyPosition,
     TextAlign,
 )
 from gsl.core.templatetags.gsl_filters import euro_value, percent, percent_value
 from gsl.projet.table_columns import _wrap_emoji
-from gsl.simulation.table_columns import COLUMN_NOTIFICATION
+from gsl.simulation import table_columns as simulation_columns
 
 
-def _intitule_url(ctx):
-    base = ctx["enveloppe_projet"].projet.get_absolute_url()
-    request = ctx.get("request")
-    if request:
-        return f"{base}?{urlencode({'back': request.get_full_path()})}"
-    return base
+class Intitule(core_columns.Intitule):
+    path = "enveloppe_projet.projet.dossier_ds.projet_intitule"
+    link = CellLink(fr_link=True, title_from_value=True)
+
+    def link_url(self, context):
+        base = context["enveloppe_projet"].projet.get_absolute_url()
+        request = context.get("request")
+        if request:
+            return f"{base}?{urlencode({'back': request.get_full_path()})}"
+        return base
 
 
-COLUMN_INTITULE = Column(
-    key="intitule",
-    label="Intitulé du projet",
-    getter=lambda ctx: ctx["enveloppe_projet"].projet.dossier_ds.projet_intitule,
-    other_dotation_getter=lambda ctx: (
-        f"Informations pour la dotation {ctx['other_dotation'].dotation}"
-    ),
-    link=CellLink(
-        url_getter=_intitule_url,
-        fr_link=True,
-        title_from_value=True,
-    ),
-    hideable=False,
-    sticky=StickyPosition.LEFT_2,
-)
-
-COLUMN_COUT_TOTAL = Column(
-    key="cout_total",
-    label="Coût total du projet (€)",
-    getter=lambda ctx: euro_value(ctx["projet"].dossier_ds.finance_cout_total),
-    text_align=TextAlign.RIGHT,
-    sort_param="cout",
-)
+class CoutTotal(MoneyColumn):
+    key = "cout_total"
+    label = "Coût total du projet (€)"
+    path = "projet.dossier_ds.finance_cout_total"
+    sort_param = "cout"
 
 
-def _get_montant_taux_demandes(context):
-    ep = context.get("enveloppe_projet")
-    montant = ep.projet.dossier_ds.demande_montant if ep else None
-    taux = ep.taux_de_subvention_sollicite if ep else None
-    return format_html("{}<br>{}", euro_value(montant), percent(taux, 2))
+class MontantTauxDemandes(Column):
+    key = "montant_taux_demandes"
+    label = "Montant et taux demandés (€ / %)"
+    text_align = TextAlign.RIGHT
+    sort_param = "montant_sollicite"
+
+    def value(self, context):
+        ep = context.get("enveloppe_projet")
+        montant = ep.projet.dossier_ds.demande_montant if ep else None
+        taux = ep.taux_de_subvention_sollicite if ep else None
+        return format_html("{}<br>{}", euro_value(montant), percent(taux, 2))
 
 
-COLUMN_MONTANT_TAUX_DEMANDES = Column(
-    key="montant_taux_demandes",
-    label="Montant et taux demandés (€ / %)",
-    getter=_get_montant_taux_demandes,
-    text_align=TextAlign.RIGHT,
-    sort_param="montant_sollicite",
-)
+class Assiette(MoneyColumn):
+    key = "assiette"
+    label = "Assiette (€)"
+    path = "enveloppe_projet.assiette"
+    sort_param = "assiette"
+
+    def other_dotation_value(self, context):
+        return euro_value(context["other_dotation"].assiette, 2)
 
 
-def _get_montant_retenu(context):
-    ep = context.get("enveloppe_projet")
-    montant = ep.montant if ep else None
-    return euro_value(montant)
+class MontantRetenu(MoneyColumn):
+    key = "montant_retenu"
+    label = "Montant prévisionnel accordé (€)"
+    sort_param = "montant"
+
+    def value(self, context):
+        ep = context.get("enveloppe_projet")
+        return ep.montant if ep else None
+
+    def other_dotation_value(self, context):
+        ep = context["other_dotation"]
+        return euro_value(ep.montant, 2) if ep else "—"
 
 
-def _get_other_dotation_assiette(context):
-    ep = context["other_dotation"]
-    return euro_value(ep.assiette, 2)
+class Taux(PercentColumn):
+    key = "taux"
+    label = "Taux de subvention (%)"
+    path = "enveloppe_projet.taux_retenu"
+    width = ColumnWidth.MIN_105
+    sort_param = "taux"
+
+    def other_dotation_value(self, context):
+        ep = context["other_dotation"]
+        return percent_value(ep.taux_retenu, 2) if ep else "—"
 
 
-def _get_other_dotation_montant_retenu(context):
-    ep = context["other_dotation"]
-    return euro_value(ep.montant, 2) if ep else "—"
+class Documents(Column):
+    key = "documents"
+    label = "Documents ajoutés"
+    path = "enveloppe_projet.documents_summary"
+    template_name = "gsl_programmation/table_cells/documents.html"
+    width = ColumnWidth.MIN_105
+
+    def other_dotation_value(self, context):
+        documents = context["other_dotation"].documents_summary
+        if not documents:
+            return ""
+        items = format_html_join("", "<li>{}</li>", ((doc,) for doc in documents))
+        return format_html("<ul>{}</ul>", items)
 
 
-def _get_other_dotation_taux(context):
-    ep = context["other_dotation"]
-    return percent_value(ep.taux_retenu, 2) if ep else "—"
+class Statut(Column):
+    key = "statut"
+    label = "Statut"
+    path = "enveloppe_projet.get_status_display"
+    sticky = StickyPosition.RIGHT_1
+    text_align = TextAlign.CENTER
 
+    def to_html(self, value):
+        return _wrap_emoji(value)
 
-def _get_other_dotation_documents(context):
-    documents = context["other_dotation"].documents_summary
-    if not documents:
-        return ""
-    items = format_html_join("", "<li>{}</li>", ((doc,) for doc in documents))
-    return format_html("<ul>{}</ul>", items)
+    def other_dotation_value(self, context):
+        ep = context["other_dotation"]
+        if not ep:
+            return ""
+        return format_html(
+            '<div class="gsl-projet-table__status">{}</div>',
+            _wrap_emoji(ep.get_status_display()),
+        )
 
-
-def _get_other_dotation_statut(context):
-    ep = context["other_dotation"]
-    if not ep:
-        return ""
-    return format_html(
-        '<div class="gsl-projet-table__status">{}</div>',
-        _wrap_emoji(ep.get_status_display()),
-    )
-
-
-COLUMN_ASSIETTE = Column(
-    key="assiette",
-    label="Assiette (€)",
-    getter=lambda ctx: euro_value(ctx["enveloppe_projet"].assiette),
-    other_dotation_getter=_get_other_dotation_assiette,
-    text_align=TextAlign.RIGHT,
-    sort_param="assiette",
-)
-
-COLUMN_MONTANT_RETENU = Column(
-    key="montant_retenu",
-    label="Montant prévisionnel accordé (€)",
-    getter=_get_montant_retenu,
-    other_dotation_getter=_get_other_dotation_montant_retenu,
-    text_align=TextAlign.RIGHT,
-    sort_param="montant",
-)
-
-COLUMN_TAUX = Column(
-    key="taux",
-    label="Taux de subvention (%)",
-    getter=lambda ctx: percent_value(ctx["enveloppe_projet"].taux_retenu, 2),
-    other_dotation_getter=_get_other_dotation_taux,
-    text_align=TextAlign.RIGHT,
-    width=ColumnWidth.MIN_105,
-    sort_param="taux",
-)
-
-COLUMN_DOCUMENTS = Column(
-    key="documents",
-    label="Documents ajoutés",
-    template_name="gsl_programmation/table_cells/documents.html",
-    other_dotation_getter=_get_other_dotation_documents,
-    width=ColumnWidth.MIN_105,
-)
-
-COLUMN_STATUT = Column(
-    key="statut",
-    label="Statut",
-    getter=lambda ctx: _wrap_emoji(ctx["enveloppe_projet"].get_status_display()),
-    other_dotation_getter=_get_other_dotation_statut,
-    sticky=StickyPosition.RIGHT_1,
-    text_align=TextAlign.CENTER,
-)
 
 PROGRAMMATION_TABLE_COLUMNS = (
-    COLUMN_INTITULE,
-    COLUMN_NUMERO_DN,
-    COLUMN_DEMANDEUR,
-    COLUMN_ARRONDISSEMENT,
-    COLUMN_EPCI,
-    COLUMN_NOM_DEMANDEUR,
-    COLUMN_DOTATIONS_SOLLICITEES,
-    COLUMN_DATE_DEBUT_PROJET,
-    COLUMN_DATE_FIN_PROJET,
-    COLUMN_BUDGET_VERT_DEMANDEUR,
-    COLUMN_BUDGET_VERT_INSTRUCTEUR,
-    COLUMN_COFINANCEMENTS,
-    COLUMN_ZONAGE,
-    COLUMN_CONTRACTUALISATION,
-    COLUMN_COUT_TOTAL,
-    COLUMN_MONTANT_TAUX_DEMANDES,
-    COLUMN_ASSIETTE,
-    COLUMN_MONTANT_RETENU,
-    COLUMN_TAUX,
-    COLUMN_CATEGORIE,
-    COLUMN_COMPLETED_DOSSIER,
-    COLUMN_PRIORITY,
-    COLUMN_DOCUMENTS,
-    COLUMN_COMMENT_1,
-    COLUMN_COMMENT_2,
-    COLUMN_COMMENT_3,
-    COLUMN_ANNOTATIONS_CHAMP_LIBRE_1,
-    COLUMN_ANNOTATIONS_CHAMP_LIBRE_2,
-    COLUMN_ANNOTATIONS_CHAMP_LIBRE_3,
-    COLUMN_STATUT,
-    COLUMN_NOTIFICATION,
+    Intitule(),
+    core_columns.NumeroDn(),
+    core_columns.Demandeur(),
+    core_columns.Arrondissement(),
+    core_columns.Epci(),
+    core_columns.NomDemandeur(),
+    core_columns.DotationsSollicitees(),
+    core_columns.DateDebutProjet(),
+    core_columns.DateFinProjet(),
+    core_columns.BudgetVertDemandeur(),
+    core_columns.BudgetVertInstructeur(),
+    core_columns.Cofinancements(),
+    core_columns.Zonage(),
+    core_columns.Contractualisation(),
+    CoutTotal(),
+    MontantTauxDemandes(),
+    Assiette(),
+    MontantRetenu(),
+    Taux(),
+    core_columns.Categorie(),
+    core_columns.CompletedDossier(),
+    core_columns.Priority(),
+    Documents(),
+    core_columns.Comment1(),
+    core_columns.Comment2(),
+    core_columns.Comment3(),
+    core_columns.AnnotationsChampLibre1(),
+    core_columns.AnnotationsChampLibre2(),
+    core_columns.AnnotationsChampLibre3(),
+    Statut(),
+    simulation_columns.Notification(),
 )

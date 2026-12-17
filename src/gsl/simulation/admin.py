@@ -63,6 +63,7 @@ class SimulationDepartementFilter(admin.SimpleListFilter):
 
 @admin.register(Simulation)
 class SimulationAdmin(AllPermsForStaffUser, admin.ModelAdmin):
+    exclude = ("columns_visibility",)
     readonly_fields = ("created_at", "updated_at")
     raw_id_fields = ("created_by",)
     autocomplete_fields = ("enveloppe", "created_by")
