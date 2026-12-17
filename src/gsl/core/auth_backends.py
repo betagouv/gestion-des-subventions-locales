@@ -1,6 +1,7 @@
 from datetime import timedelta
 from logging import getLogger
 
+from django.conf import settings
 from django.contrib.auth.backends import ModelBackend
 from django.utils import timezone
 
@@ -42,6 +43,14 @@ class LastLoginDeactivationBackend(LastLoginDeactivationMixin, ModelBackend):
     """
     Authentication backend that wraps Django's ModelBackend with the
     LastLoginDeactivationMixin.
+
+    Username/password authentication is refused unless
+    settings.ALLOW_PASSWORD_LOGIN is enabled.
     """
 
-    pass
+    def authenticate(self, request, username=None, password=None, **kwargs):
+        if not settings.ALLOW_PASSWORD_LOGIN:
+            return None
+        return super().authenticate(
+            request, username=username, password=password, **kwargs
+        )

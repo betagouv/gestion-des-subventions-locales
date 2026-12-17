@@ -11,6 +11,7 @@ from django.urls import include, path
 
 from gsl.core.campagne import DefaultCampagneRedirectView
 from gsl.core.fragments import fragment_urlpatterns
+from gsl.oidc.views import admin_login_view
 
 admin.site.site_header = "Back-office Turgot - " + settings.ENV
 admin.site.index_title = "Back-office Turgot - " + settings.ENV
@@ -23,6 +24,8 @@ handler403 = "gsl.pages.views.custom_403_view"
 handler500 = "gsl.pages.views.custom_500_view"
 
 urlpatterns = [
+    # Must come before admin.site.urls to override the admin login page
+    path("admin/login/", admin_login_view),
     path("admin/", admin.site.urls),
     path("", include("gsl.core.urls")),
     path("", include("gsl.oidc.urls")),

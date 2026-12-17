@@ -246,7 +246,10 @@ DS_API_URL = os.getenv(
 )
 DS_CLIENT_ID = os.getenv("DS_CLIENT_ID", ENV)
 
-LOGIN_URL = "/admin/login/" if DEBUG else "/comptes/login/"
+# Username/password login through the admin login page (ProConnect only otherwise)
+ALLOW_PASSWORD_LOGIN = os.getenv("ALLOW_PASSWORD_LOGIN", "false").lower() == "true"
+
+LOGIN_URL = "/admin/login/" if DEBUG and ALLOW_PASSWORD_LOGIN else "/comptes/login/"
 
 # Redirect after login/logout - used by OIDC backends
 
