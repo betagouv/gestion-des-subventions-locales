@@ -9,7 +9,7 @@ from gsl.core.tests.factories import (
 )
 from gsl.programmation.tests.factories import DetrEnveloppeFactory
 
-from ..table_columns import columns_for_dotation
+from ..tables import columns_for_dotation
 from .factories import SimulationFactory
 
 

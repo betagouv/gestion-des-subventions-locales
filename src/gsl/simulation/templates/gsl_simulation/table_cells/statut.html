@@ -1,8 +1,7 @@
 <div class="gsl-projet-table__status">
     {% if enveloppe_projet.is_notified %}
-        {% load gsl_filters simulation_filters %}
-        {% column_cell_value column as status_display %}
-        {{ status_display|split_symbol_and_status|safe }}
+        {% load simulation_filters %}
+        {{ cell.html|split_symbol_and_status|safe }}
     {% else %}
         {% include "includes/_status_dropdown_buttons.html" with table=True %}
     {% endif %}

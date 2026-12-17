@@ -57,8 +57,8 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                {% for simu in object_list %}
-                                    {% include "includes/_simulation_detail_row.html" with simu=simu projet=simu.projet enveloppe_projet=simu.enveloppe_projet %}
+                                {% for row in rows %}
+                                    {% include "includes/_simulation_detail_row.html" with simu=row.obj projet=row.obj.projet enveloppe_projet=row.obj.enveloppe_projet %}
                                 {% empty %}
                                     <tr>
                                         <td colspan="{{ columns|length|add:1 }}">Liste vide.</td>

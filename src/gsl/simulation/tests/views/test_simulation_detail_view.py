@@ -26,7 +26,7 @@ from gsl.projet.tests.factories import (
 )
 
 from ...models import SimulationProjet
-from ...table_columns import columns_for_dotation
+from ...tables import columns_for_dotation
 from ...views.simulation_views import (
     FilteredProjetsExportView,
 )

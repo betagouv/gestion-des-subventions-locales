@@ -55,7 +55,7 @@ from .forms import (
     ProjetNoteForm,
 )
 from .models import EnveloppeProjet, Projet, ProjetNote
-from .table_columns import PROJET_TABLE_COLUMNS
+from .tables import PROJET_TABLE_COLUMNS, ProjetTable
 from .utils.django_filters_custom_widget import CustomSelectWidget
 from .utils.projet_filters import (
     ORDERING_MAP,
@@ -594,6 +594,7 @@ class ProjetListView(FilterSkiplinksMixin, FilterView, ListView):
         ).all()
         context["enveloppes_with_children"] = True
         context["columns"] = PROJET_TABLE_COLUMNS
+        context["rows"] = ProjetTable(PROJET_TABLE_COLUMNS).rows(context["object_list"])
         context["current_order"] = self.request.GET.get("order", "")
         context["missing_annotations_count"] = (
             Projet.objects.active()

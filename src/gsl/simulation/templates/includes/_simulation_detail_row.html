@@ -1,9 +1,9 @@
 {% load gsl_filters simulation_filters bulk_action_tags %}
 
-{% with row_url=simu.get_absolute_url actions=simu|bulk_actions:"simulation" %}
+{% with actions=simu|bulk_actions:"simulation" %}
     <tr id="simulation-{{ simu.pk }}"
         {% if hx_swap_oob %}hx-swap-oob="true"{% endif %}
-        {% if enveloppe_projet.other_dotations_in_the_same_campagne|length > 0 %}class="gsl-projet-table__row--double-dotation"{% endif %}>
+        {% if row.other_dotation_rows %}class="gsl-projet-table__row--double-dotation"{% endif %}>
         <td class="gsl-projet-table__cell--checkbox">
             {% if actions %}
                 <div class="fr-checkbox-group fr-checkbox-group--sm">
@@ -19,8 +19,8 @@
                 </div>
             {% endif %}
         </td>
-        {% for column in columns %}
-            <td class="{{ column.td_classes }}">{% include column.template_name %}</td>
+        {% for cell in row.cells %}
+            <td class="{{ cell.column.td_classes }}">{% include cell.column.template_name with column=cell.column %}</td>
         {% endfor %}
     </tr>
 

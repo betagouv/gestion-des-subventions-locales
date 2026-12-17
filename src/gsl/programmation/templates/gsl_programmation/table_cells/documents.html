@@ -1,8 +1,6 @@
-{% load gsl_filters %}
-{% column_cell_value column as documents %}
-{% if documents %}
+{% if cell.html %}
     <ul>
-        {% for document in documents %}
+        {% for document in cell.html %}
             <li>{{ document }}</li>
         {% endfor %}
     </ul>

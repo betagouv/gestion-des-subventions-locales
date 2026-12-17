@@ -103,9 +103,9 @@
                                 </tr>
                             </thead>
                             <tbody id="projet-list">
-                                {% for enveloppe_projet in enveloppe_projets %}
-                                    {% with projet=enveloppe_projet.projet %}
-                                        <tr {% if enveloppe_projet.other_dotations_in_the_same_campagne|length > 0 %} class="gsl-projet-table__row--double-dotation"{% endif %}>
+                                {% for row in rows %}
+                                    {% with enveloppe_projet=row.obj projet=row.obj.projet %}
+                                        <tr {% if row.other_dotation_rows %} class="gsl-projet-table__row--double-dotation"{% endif %}>
                                             <td class="gsl-projet-table__sticky-left-1">
                                                 <div class="fr-checkbox-group fr-checkbox-group--sm">
                                                     <input id="checkbox-{{ enveloppe_projet.id }}"
@@ -120,8 +120,8 @@
                                                     </label>
                                                 </div>
                                             </td>
-                                            {% for column in columns %}
-                                                <td class="{{ column.td_classes }}">{% include column.template_name %}</td>
+                                            {% for cell in row.cells %}
+                                                <td class="{{ cell.column.td_classes }}">{% include cell.column.template_name with column=cell.column %}</td>
                                             {% endfor %}
                                         </tr>
                                         {% include "gsl_programmation/table_cells/_other_dotation_row.html" %}

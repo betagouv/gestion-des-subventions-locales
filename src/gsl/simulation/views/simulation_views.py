@@ -37,7 +37,7 @@ from ..models import (
     Simulation,
     SimulationProjet,
 )
-from ..table_columns import columns_for_dotation
+from ..tables import SimulationTable, columns_for_dotation
 from .bulk_status_views import BulkStatusWizard
 
 EXPORT_CONTENT_TYPES = {
@@ -132,6 +132,7 @@ class SimulationDetailView(FilterSkiplinksMixin, SingleObjectMixin, FilterView):
         simulation = self.object
         context = super().get_context_data(**kwargs)
         aggregates = self.filterset.qs.totals()
+        table = SimulationTable(columns_for_dotation(simulation.dotation))
         context.update(
             {
                 "simulation": simulation,
@@ -148,7 +149,8 @@ class SimulationDetailView(FilterSkiplinksMixin, SingleObjectMixin, FilterView):
                 "enveloppes": [simulation.enveloppe],
                 "dotations": Dotation.values,
                 "current_order": self.request.GET.get("order", ""),
-                "columns": columns_for_dotation(simulation.dotation),
+                "columns": table.columns,
+                "rows": table.rows(context["object_list"]),
                 "aggregates": aggregates,
                 "export_types": list(EXPORT_CONTENT_TYPES),
                 "matomo_category_simulation": MATOMO_CATEGORY_SIMULATION,
@@ -311,9 +313,9 @@ class FilteredProjetsExportView(SimulationDetailView):
             if not column.hideable or column.css_key in requested
         ]
         dataset = tablib.Dataset(headers=[column.label for column in columns])
-        for context in self._row_contexts():
-            row = [column.to_export(column.value(context)) for column in columns]
-            dataset.append(row)
+        simulation_projets = self.get_filterset(self.filterset_class).qs
+        for row in SimulationTable(columns).rows(simulation_projets):
+            dataset.append([cell.column.to_export(cell.value) for cell in row.cells])
         # Spreadsheet apps would run user-typed text starting with "=" as a formula.
         options = {"escape": True} if export_type == "xlsx" else {}
         export_data = dataset.export(export_type, **options)
@@ -327,11 +329,3 @@ class FilteredProjetsExportView(SimulationDetailView):
         self.object.downloaded_at = timezone.now()
         self.object.save(update_fields=["downloaded_at"])
         return response
-
-    def _row_contexts(self):
-        for simu in self.get_filterset(self.filterset_class).qs:
-            yield {
-                "projet": simu.projet,
-                "enveloppe_projet": simu.enveloppe_projet,
-                "simu": simu,
-            }
