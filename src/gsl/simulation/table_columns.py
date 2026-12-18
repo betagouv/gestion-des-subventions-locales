@@ -1,7 +1,4 @@
-from urllib.parse import urlencode
-
 from django.template.loader import render_to_string
-from django.urls import reverse
 from django.utils.html import format_html
 
 from gsl.core.table_columns import (
@@ -35,16 +32,6 @@ from gsl.core.templatetags.gsl_filters import euro_value, percent, percent_value
 from gsl.projet.table_columns import _wrap_emoji
 from ui.templatetags.ui_tags import ui_status_badge
 
-
-def _simulation_intitule_url(ctx):
-    projet = ctx["projet"]
-    request = ctx.get("request")
-    base = reverse("projet:get-projet", kwargs={"projet_id": projet.id})
-    if request:
-        return f"{base}?{urlencode({'back': request.get_full_path()})}"
-    return base
-
-
 COLUMN_INTITULE = Column(
     key="intitule",
     label="Intitulé du projet",
@@ -53,8 +40,9 @@ COLUMN_INTITULE = Column(
         f"Informations pour la dotation {ctx['other_dotation'].dotation}"
     ),
     link=CellLink(
-        url_getter=_simulation_intitule_url,
+        url_getter=lambda ctx: ctx["projet"].get_absolute_url(),
         fr_link=True,
+        back=True,
         title_from_value=True,
     ),
     hideable=False,
