@@ -1026,8 +1026,8 @@ class Dossier(BaseModel):
     @property
     def annee_de_traitement(self) -> int:
         """A treatment coming from DN carries no campagne, so it lands on the year
-        of its treatment date, whatever the deposit date says."""
-        return self.ds_date_traitement.year
+        of its treatment date (local time), whatever the deposit date says."""
+        return timezone.localtime(self.ds_date_traitement).year
 
     def update_data(self, dossier_data: dict) -> None:
         """Fusionne dans `self.data.raw_data` les seuls champs présents dans

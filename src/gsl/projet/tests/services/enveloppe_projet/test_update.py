@@ -1176,3 +1176,34 @@ def test_update_programs_dotations_untouched_in_turgot_on_the_treatment_year():
     synchroniser(projet)
 
     assert _campagnes(projet) == [(Dotation.DSIL, 2026, ProjetStatus.DISMISSED)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "ds_state, status",
+    (
+        (Dossier.State.ACCEPTE, ProjetStatus.ACCEPTED),
+        (Dossier.State.REFUSE, ProjetStatus.REFUSED),
+        (Dossier.State.SANS_SUITE, ProjetStatus.DISMISSED),
+    ),
+)
+def test_update_programs_a_dotation_treated_on_dn_the_next_year_on_that_year(
+    ds_state, status
+):
+    projet = _projet_with_dotations_changed_in_turgot(
+        (Dotation.DETR, 2026, ProjetStatus.PROCESSING),
+    )
+    projet.dotations_updated_in_app = False
+    projet.save()
+
+    # Read back from the database in UTC: the 1st of January at 00:30 in Paris.
+    _treat_on_dn(
+        projet,
+        ds_state,
+        ds_date_traitement=timezone.datetime(2026, 12, 31, 23, 30, tzinfo=UTC),
+        annotations_dotation="DETR",
+        annotations_montant_accorde_detr=5_000,
+    )
+    synchroniser(projet)
+
+    assert _campagnes(projet) == [(Dotation.DETR, 2027, status)]
