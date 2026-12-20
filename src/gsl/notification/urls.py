@@ -13,6 +13,7 @@ from gsl.notification.views.modele_views import (
     DeleteModeleView,
     DuplicateModele,
     ModeleListView,
+    ModelePreviewView,
     UpdateModele,
     get_generic_modele,
 )
@@ -131,6 +132,11 @@ urlpatterns = [
         "modeles/dupliquer/<int:modele_id>/",
         DuplicateModele.as_view(),
         name="modele-dupliquer",
+    ),
+    path(
+        "modeles/apercu/<int:modele_id>/",
+        ModelePreviewView.as_view(),
+        name="modele-apercu",
     ),
     path(
         "modeles/generique/<str:dotation>/",
