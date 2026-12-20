@@ -5,14 +5,15 @@ from django.contrib import messages
 from django.core.files.storage import FileSystemStorage
 from django.db.models import ProtectedError, Q
 from django.db.models.fields import files
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.csp import CSP
 from django.utils.decorators import method_decorator
+from django.utils.http import content_disposition_header
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_GET
-from django.views.generic import FormView, ListView
+from django.views.generic import DetailView, FormView, ListView
 from django.views.generic.edit import DeleteView
 from formtools.wizard.views import SessionWizardView
 
@@ -31,6 +32,7 @@ from gsl.notification.forms.modele import (
     ModeleDocumentStepZeroForm,
 )
 from gsl.notification.models import GeneratedDocument, ModeleDocument
+from gsl.notification.preview import render_modele_preview_pdf
 from gsl.notification.utils import (
     MENTIONS,
     duplicate_field_file,
@@ -78,17 +80,25 @@ class ModeleListView(ListView):
                         "delete_question": obj.delete_question,
                         "actions": [
                             {
-                                "label": "Modifier le modèle",
+                                "label": "Modifier",
                                 "href": reverse(
                                     "gsl_notification:modele-modifier", args=[obj.id]
                                 ),
                             },
                             {
-                                "label": "Dupliquer le modèle",
+                                "label": "Dupliquer",
                                 "href": reverse(
                                     "gsl_notification:modele-dupliquer", args=[obj.id]
                                 ),
                                 "class": "fr-btn--secondary",
+                            },
+                            {
+                                "label": "Prévisualiser",
+                                "href": reverse(
+                                    "gsl_notification:modele-apercu", args=[obj.id]
+                                ),
+                                "class": ("fr-btn--tertiary fr-btn--icon-left "),
+                                "target": "_blank",
                             },
                             {
                                 "label": "Supprimer",
@@ -172,6 +182,37 @@ class CreateModelDocumentWizard(SessionWizardView):
             )
         response = super().dispatch(request, *args, **kwargs)
         return response
+
+    def post(self, *args, **kwargs):
+        if "preview" in self.request.POST:
+            return self.render_preview()
+        return super().post(*args, **kwargs)
+
+    def render_preview(self):
+        """
+        Render the modele as it is currently being edited, without saving
+        anything nor touching the wizard storage.
+        """
+        values = {
+            field: getattr(self.instance, field)
+            for field in ("name", "logo", "logo_alt_text", "top_right_text", "content")
+        }
+        for step in ("0", "1", "2"):
+            if step != self.steps.current:
+                values.update(self.get_cleaned_data_for_step(step) or {})
+
+        form = self.get_form(data=self.request.POST, files=self.request.FILES)
+        form.is_valid()
+        values.update(form.cleaned_data)
+
+        pdf = render_modele_preview_pdf(
+            title=values["name"] or self.modele_type.modele_verbose_name,
+            logo=values["logo"],
+            logo_alt_text=values["logo_alt_text"],
+            top_right_text=values["top_right_text"],
+            content=values["content"],
+        )
+        return _inline_pdf_response(pdf, values["name"])
 
     def done(self, form_list, **kwargs):
         instance: ModeleDocument = self.instance
@@ -357,10 +398,7 @@ class DuplicateModele(UpdateModele):
         super()._set_success_message(instance, verbe="créé", extra_tags="success")
 
 
-class DeleteModeleView(DeleteView):
-    http_method_names = ["post"]
-    pk_url_kwarg = "modele_id"
-
+class ModeleForUserQuerysetMixin:
     def get_queryset(self):
         modeles = ModeleDocument.objects.all()
         user = self.request.user
@@ -372,6 +410,26 @@ class DeleteModeleView(DeleteView):
             perimetres = get_modele_perimetres(dotation, user.perimetre)
             q |= Q(dotation=dotation, perimetre__in=perimetres)
         return modeles.filter(q)
+
+
+class ModelePreviewView(ModeleForUserQuerysetMixin, DetailView):
+    pk_url_kwarg = "modele_id"
+
+    def get(self, request, *args, **kwargs):
+        modele: ModeleDocument = self.get_object()
+        pdf = render_modele_preview_pdf(
+            title=modele.name,
+            logo=modele.logo,
+            logo_alt_text=modele.logo_alt_text,
+            top_right_text=modele.top_right_text,
+            content=modele.content,
+        )
+        return _inline_pdf_response(pdf, modele.name)
+
+
+class DeleteModeleView(ModeleForUserQuerysetMixin, DeleteView):
+    http_method_names = ["post"]
+    pk_url_kwarg = "modele_id"
 
     def get_success_url(self):
         return reverse(
@@ -402,6 +460,14 @@ def get_generic_modele(request, dotation):
     elif dotation == Dotation.DSIL:
         return render(request, "gsl_notification/modele/generique/dsil_modele.html")
     raise Http404(user_message="Dotation inconnue")
+
+
+def _inline_pdf_response(pdf: bytes, name: str) -> HttpResponse:
+    response = HttpResponse(pdf, content_type="application/pdf")
+    response["Content-Disposition"] = content_disposition_header(
+        as_attachment=False, filename=f"Aperçu {name or 'modèle'}.pdf"
+    )
+    return response
 
 
 def _add_error_message(request, protected_objects):
