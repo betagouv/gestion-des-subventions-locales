@@ -10,9 +10,10 @@
         <style>{{ qr_css_rules }}</style>
     </head>
     <body id="weasy">
+        {% if watermark %}<div class="watermark">{{ watermark }}</div>{% endif %}
         <header class="header">
             <div class="head-left">
-                <img class="logo" src="{{ logo }}" alt="{{ alt_logo }}" width="120">
+                {% if logo %}<img class="logo" src="{{ logo }}" alt="{{ alt_logo }}" width="120">{% endif %}
             </div>
             <div class="head-right">{{ top_right_text|linebreaksbr }}</div>
         </header>

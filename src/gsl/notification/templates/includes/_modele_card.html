@@ -17,7 +17,9 @@
                                 <button class="fr-btn {{ action.class }}" type="submit">{{ action.label }}</button>
                             </form>
                         {% elif action.href %}
-                            <a class="fr-btn {{ action.class }}" href="{{ action.href }}">{{ action.label }}</a>
+                            <a class="fr-btn {{ action.class }}"
+                               href="{{ action.href }}"
+                               {% if action.target %} target="{{ action.target }}" rel="noopener" title="{{ action.label }} {{ modele.name }} - nouvelle fenêtre"{% endif %}>{{ action.label }}</a>
                         {% else %}
                             <button class="fr-btn {{ action.class }}"
                                     type="button"

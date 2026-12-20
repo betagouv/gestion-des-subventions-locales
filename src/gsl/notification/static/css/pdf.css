@@ -83,6 +83,22 @@ p {
     font-size: 12px;
 }
 
+/* Preview watermark, in the background of every page
+   (fixed elements are repeated on every page by WeasyPrint) */
+.watermark {
+    position: fixed;
+    z-index: -1;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    color: rgb(0 0 0 / 8%);
+    font-size: 120px;
+    font-weight: bold;
+    letter-spacing: 0.1em;
+    text-align: center;
+    transform: translateY(-50%) rotate(-45deg);
+}
+
 /* Header */
 .logo {
     height: 3cm;
