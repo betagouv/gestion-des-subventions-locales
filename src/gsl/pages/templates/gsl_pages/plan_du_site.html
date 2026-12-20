@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+    <h1>Plan du site</h1>
+    {% if request.user.is_authenticated and request.user.perimetre %}
+        <h2>Application</h2>
+        <ul>
+            <li>
+                <a href="{% url 'projet:list' campagne=campagne %}">Liste des projets</a>
+            </li>
+            <li>
+                <a href="{% url 'simulation:simulation-list' campagne=campagne %}">Simulations</a>
+            </li>
+            <li>
+                Programmation
+                <ul>
+                    {% if request.user.perimetre.departement %}
+                        <li>
+                            <a href="{% url 'programmation:programmation-projet-list-dotation' dotation='DETR' campagne=campagne %}">DETR</a>
+                        </li>
+                    {% endif %}
+                    <li>
+                        <a href="{% url 'programmation:programmation-projet-list-dotation' dotation='DSIL' campagne=campagne %}">DSIL</a>
+                    </li>
+                </ul>
+            </li>
+            <li>
+                Publipostage
+                <ul>
+                    {% if request.user.perimetre.departement %}
+                        <li>
+                            <a href="{% url 'notification:modele-liste' dotation='DETR' %}">DETR</a>
+                        </li>
+                    {% endif %}
+                    <li>
+                        <a href="{% url 'notification:modele-liste' dotation='DSIL' %}">DSIL</a>
+                    </li>
+                </ul>
+            </li>
+            <li>
+                <a href="{% url 'suivi_financier:collectivite-fico' %}">Fiches collectivités</a>
+            </li>
+        </ul>
+    {% endif %}
+    <h2>Informations</h2>
+    <ul>
+        <li>
+            <a href="{% url 'user-help-and-contact' %}">Aide et contact</a>
+        </li>
+        <li>
+            <a href="{% url 'accessibilite' %}">Déclaration d’accessibilité</a>
+        </li>
+        <li>
+            <a href="{% url 'mentions-legales' %}">Mentions légales</a>
+        </li>
+        <li>
+            <a href="{% url 'donnees-personnelles' %}">Données personnelles</a>
+        </li>
+    </ul>
+{% endblock content %}
