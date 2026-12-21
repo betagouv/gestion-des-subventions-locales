@@ -1,18 +1,16 @@
-from dataclasses import dataclass
 from operator import attrgetter
 
 from django.utils.html import format_html
 
 from gsl.core.columns import (
     ChoiceColumn,
-    Column,
     ColumnWidth,
     MoneyColumn,
     PercentColumn,
     StickyPosition,
     TextAlign,
 )
-from gsl.core.tables import Cell, Table
+from gsl.core.tables import Table
 from gsl.projet.columns import dotation as dotation_columns
 from gsl.projet.columns import projet as projet_columns
 from gsl.projet.constants import ProjetStatus
@@ -146,24 +144,13 @@ PROJET_TABLE_COLUMNS = (
 )
 
 
-@dataclass(frozen=True)
-class DotationCells:
-    column: Column
-    cells: list[Cell]
-    template_name = "gsl_projet/table_cells/_dotation_cells.html"
-
-
 class ProjetTable(Table):
-    roots = {"projet": ""}
+    roots = {"enveloppe_projet": "", "projet": "projet"}
 
-    def cell(self, column, projet):
-        if not isinstance(column, dotation_columns.DotationColumn):
-            return super().cell(column, projet)
-        enveloppe_projets = sorted(
-            projet.enveloppeprojet_set.all(), key=attrgetter("dotation")
-        )
-        cells = [
-            Cell(column, column.value(enveloppe_projet))
-            for enveloppe_projet in enveloppe_projets
+    def projet_rows(self, projets):
+        return [
+            self.rows(
+                sorted(projet.enveloppeprojet_set.all(), key=attrgetter("dotation"))
+            )
+            for projet in projets
         ]
-        return DotationCells(column, cells)

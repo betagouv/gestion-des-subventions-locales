@@ -9,9 +9,8 @@ td.gsl-projet-table__cell--dotation span {
   font-weight: bold;
 }
 
-td.gsl-projet-table__cell--dotation > div:not(:last-child),
-td.gsl-projet-table__cell--dotation > span:not(:last-child) {
-  margin-bottom: 1rem;
+.gsl-projet-table .gsl-projet-table__row--continued td:not([rowspan]) {
+  background-size: 0 0;
 }
 
 /* other dotation */

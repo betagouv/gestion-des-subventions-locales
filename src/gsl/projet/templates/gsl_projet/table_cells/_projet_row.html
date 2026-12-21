@@ -1,7 +1,13 @@
-{% with projet=row.obj %}
-    <tr>
+{% for row in rows %}
+    <tr {% if not forloop.last %}class="gsl-projet-table__row--continued"{% endif %}>
         {% for cell in row.cells %}
-            <td class="{{ cell.column.td_classes }}">{% include cell.template_name with column=cell.column %}</td>
+            {% if cell.column.root != "projet" %}
+                <td class="{{ cell.column.td_classes }}">{% include cell.template_name with column=cell.column %}</td>
+            {% elif forloop.parentloop.first %}
+                <td class="{{ cell.column.td_classes }}" rowspan="{{ rows|length }}">
+                    {% include cell.template_name with column=cell.column %}
+                </td>
+            {% endif %}
         {% endfor %}
     </tr>
-{% endwith %}
+{% endfor %}
