@@ -34,7 +34,7 @@ from gsl.projet.utils.projet_filters import (
 PROGRAMMATION_ORDERING_MAP = {
     "projet__dossier_ds__finance_cout_total": "cout",
     "projet__dossier_ds__ds_demandeur__raison_sociale": "demandeur",
-    "montant": "montant",
+    "montant": "montant_retenu",
     "projet__dossier_ds__ds_number": "numero_dn",
     "projet__dossier_ds__porteur_de_projet_arrondissement__name": "arrondissement",
     "projet__dossier_ds__porteur_de_projet_nom": "nom_demandeur",

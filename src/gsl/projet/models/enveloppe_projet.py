@@ -497,6 +497,17 @@ class EnveloppeProjet(BaseModel):
         return None
 
     @property
+    def categorie_label(self) -> str:
+        dossier_ds = self.projet.dossier_ds
+        if self.dotation == Dotation.DSIL:
+            categorie = dossier_ds.demande_categorie_dsil
+            return categorie.label if categorie else ""
+        if dossier_ds.demande_has_categorie_detr is False:
+            return "Hors catégorie"
+        categorie = dossier_ds.demande_categorie_detr
+        return categorie.complete_label if categorie else ""
+
+    @property
     def montant_retenu(self) -> float | None:
         return self.montant
 

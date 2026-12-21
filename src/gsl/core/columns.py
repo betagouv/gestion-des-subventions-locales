@@ -61,9 +61,8 @@ class Column:
     key: str
     label: str
 
-    # Name of the object the table hands to `value()`, e.g. "projet"
-    root: str
-    # Dotted attribute path read on the root object
+    # Dotted attribute path, starting with the root the table hands to `value()`,
+    # e.g. "projet.dossier_ds.ds_number"
     path: Optional[str] = None
 
     template_name: str = "gsl_core/table_cells/_common_cell.html"
@@ -86,9 +85,13 @@ class Column:
     # Name of the `?order=` GET param (e.g., "date", "cout")
     sort_param: Optional[str] = None
 
+    @property
+    def root(self) -> str:
+        return self.path.split(".", 1)[0]
+
     @cached_property
     def _getter(self):
-        return attrgetter(self.path)
+        return attrgetter(self.path.split(".", 1)[1])
 
     def value(self, obj):
         return self._getter(obj)

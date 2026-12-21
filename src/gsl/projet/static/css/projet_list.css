@@ -5,10 +5,6 @@
   font-weight: 500;
 }
 
-td.gsl-projet-table__cell--dotation span {
-  font-weight: bold;
-}
-
 .gsl-projet-table .gsl-projet-table__row--continued td:not([rowspan]) {
   background-size: 0 0;
 }

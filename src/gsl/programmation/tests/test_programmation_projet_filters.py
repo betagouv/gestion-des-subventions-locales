@@ -400,14 +400,14 @@ class TestProgrammationFilters:
 
         # Test tri par montant croissant
         filterset = ProgrammationFilters(
-            data={"order": "montant"}, request=mock_request
+            data={"order": "montant_retenu"}, request=mock_request
         )
         result = list(filterset.qs)
         assert result.index(prog_a) < result.index(prog_z)
 
         # Test tri par montant décroissant
         filterset = ProgrammationFilters(
-            data={"order": "-montant"}, request=mock_request
+            data={"order": "-montant_retenu"}, request=mock_request
         )
         result = list(filterset.qs)
         assert result.index(prog_z) < result.index(prog_a)
