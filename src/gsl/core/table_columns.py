@@ -38,9 +38,7 @@ class CellLink:
     nowrap: bool = False
     title: Optional[str] = None
     title_from_value: bool = False
-    keep_querystring: bool = False
-    # Callable receiving context, returns dict of extra querystring params
-    querystring_extras_getter: Optional[Callable] = None
+    back: bool = False
 
     @property
     def resolved_title(self) -> str:
@@ -181,7 +179,7 @@ COLUMN_INTITULE = Column(
     link=CellLink(
         url_getter=lambda ctx: ctx["row_url"],
         fr_link=True,
-        keep_querystring=True,
+        back=True,
         title_from_value=True,
     ),
     hideable=False,

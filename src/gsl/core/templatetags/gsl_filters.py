@@ -2,6 +2,7 @@ import json
 import re
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlencode
 
 from django import template
 from django.http import QueryDict
@@ -215,15 +216,9 @@ def column_link_url(context, column):
     if not url:
         return ""
 
-    if column.link.keep_querystring:
-        request = context.get("request")
-        if request:
-            qd = request.GET.copy()
-            if column.link.querystring_extras_getter:
-                qd.update(column.link.querystring_extras_getter(context))
-            qs = qd.urlencode()
-            if qs:
-                url = f"{url}?{qs}"
+    request = context.get("request")
+    if column.link.back and request:
+        url = f"{url}?{urlencode({'back': request.get_full_path()})}"
 
     return url
 
