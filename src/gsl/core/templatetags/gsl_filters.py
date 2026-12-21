@@ -212,7 +212,7 @@ def active_sort_label(columns, current_order):
 
 @register.simple_tag(takes_context=True)
 def column_link_url(context, column):
-    url = column.link.url_getter(context)
+    url = column.link_url(context)
     if not url:
         return ""
 
@@ -225,12 +225,12 @@ def column_link_url(context, column):
 
 @register.simple_tag(takes_context=True)
 def column_cell_value(context, column):
-    return column.getter(context)
+    return column.to_html(column.value(context))
 
 
 @register.simple_tag(takes_context=True)
 def other_dotation_cell_value(context, column):
-    return column.other_dotation_getter(context)
+    return column.other_dotation_value(context)
 
 
 @register.filter

@@ -48,7 +48,7 @@ from ..models import (
     SimulationProjet,
     SimulationProjetQuerySet,
 )
-from ..table_columns import SIMULATION_TABLE_COLUMNS
+from ..table_columns import columns_for_dotation
 
 
 class SimulationTableCellEditMixin(UpdateView):
@@ -106,7 +106,7 @@ class SimulationTableCellEditMixin(UpdateView):
             "projet": self.object.projet,
             "status_summary": self.object.simulation.get_projet_status_summary(),
             "total_amount_granted": total_amount_granted,
-            "columns": SIMULATION_TABLE_COLUMNS,
+            "columns": columns_for_dotation(self.object.dotation),
             "dotations": Dotation.values,
         }
         # We only update the enveloppe summary line when the project is accepted,
@@ -211,7 +211,7 @@ class RefreshSimulationRowView(DetailView):
                 "simu": simulation_projet,
                 "enveloppe_projet": simulation_projet.enveloppe_projet,
                 "projet": simulation_projet.projet,
-                "columns": SIMULATION_TABLE_COLUMNS,
+                "columns": columns_for_dotation(simulation_projet.dotation),
                 "dotations": Dotation.values,
                 "hx_swap_oob": True,
             }
