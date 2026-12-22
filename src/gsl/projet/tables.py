@@ -1,6 +1,6 @@
 from operator import attrgetter
 
-from gsl.core.tables import Table
+from gsl.core.tables import Row, RowDotation, Table
 from gsl.projet.columns import dotation as dotation_columns
 from gsl.projet.columns import projet as projet_columns
 
@@ -41,12 +41,12 @@ PROJET_TABLE_COLUMNS = (
 
 
 class ProjetTable(Table):
-    roots = {"enveloppe_projet": "", "projet": "projet"}
-
-    def projet_rows(self, projets):
-        return [
-            self.rows(
-                sorted(projet.enveloppeprojet_set.all(), key=attrgetter("dotation"))
-            )
-            for projet in projets
-        ]
+    def row(self, projet):
+        enveloppe_projets = sorted(
+            projet.enveloppeprojet_set.all(), key=attrgetter("dotation")
+        )
+        return Row(
+            self.columns,
+            projet,
+            [RowDotation(enveloppe_projet) for enveloppe_projet in enveloppe_projets],
+        )

@@ -143,7 +143,7 @@ def test_simulation_displays_the_other_dotation_of_the_campagne(
     assert response.status_code == 200
     main_row, other_dotation_row = _table_rows(response, "table-simulation")
     assert main_status in main_row
-    assert f"Informations pour la dotation {other_dotation}" in other_dotation_row
+    assert other_dotation in other_dotation_row.split()
     assert other_status in other_dotation_row
 
 
@@ -172,7 +172,7 @@ def test_programmation_displays_the_other_dotation_of_the_campagne(
     assert response.status_code == 200
     main_row, other_dotation_row = _table_rows(response, "table-programmation")
     assert main_status in main_row
-    assert f"Informations pour la dotation {other_dotation}" in other_dotation_row
+    assert other_dotation in other_dotation_row.split()
     assert other_status in other_dotation_row
 
 

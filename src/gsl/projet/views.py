@@ -594,9 +594,7 @@ class ProjetListView(FilterSkiplinksMixin, FilterView, ListView):
         ).all()
         context["enveloppes_with_children"] = True
         context["columns"] = PROJET_TABLE_COLUMNS
-        context["projet_rows"] = ProjetTable(PROJET_TABLE_COLUMNS).projet_rows(
-            context["object_list"]
-        )
+        context["rows"] = ProjetTable(PROJET_TABLE_COLUMNS).rows(context["object_list"])
         context["current_order"] = self.request.GET.get("order", "")
         context["missing_annotations_count"] = (
             Projet.objects.active()

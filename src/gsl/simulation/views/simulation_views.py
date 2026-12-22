@@ -314,8 +314,10 @@ class FilteredProjetsExportView(SimulationDetailView):
         ]
         dataset = tablib.Dataset(headers=[column.label for column in columns])
         simulation_projets = self.get_filterset(self.filterset_class).qs
-        for row in SimulationTable(columns).rows(simulation_projets):
-            dataset.append([cell.column.to_export(cell.value) for cell in row.cells])
+        table = SimulationTable(columns)
+        for simulation_projet in simulation_projets:
+            cells = table.row(simulation_projet).dotations[0].cells
+            dataset.append([cell.column.to_export(cell.value) for cell in cells])
         # Spreadsheet apps would run user-typed text starting with "=" as a formula.
         options = {"escape": True} if export_type == "xlsx" else {}
         export_data = dataset.export(export_type, **options)

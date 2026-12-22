@@ -35,7 +35,7 @@
                             </tr>
                         </thead>
                         <tbody id="projet-list">
-                            {% for rows in projet_rows %}
+                            {% for row in rows %}
                                 {% include "gsl_projet/table_cells/_projet_row.html" %}
                             {% empty %}
                                 <tr>

@@ -28,9 +28,6 @@ class Intitule(Column):
     def link_url(self, projet):
         return projet.get_absolute_url()
 
-    def other_dotation_value(self, other_dotation):
-        return f"Informations pour la dotation {other_dotation.dotation}"
-
 
 class NumeroDn(Column):
     key = "numero_dn"

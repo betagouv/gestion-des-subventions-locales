@@ -1,0 +1,10 @@
+{% for cell in dotation.cells %}
+    <td class="{{ cell.column.td_classes }}"
+        {% if cell.rowspan > 1 %}rowspan="{{ cell.rowspan }}"{% endif %}>
+        {% if cell.placeholder is None %}
+            {% include cell.template_name with column=cell.column %}
+        {% else %}
+            {{ cell.placeholder }}
+        {% endif %}
+    </td>
+{% endfor %}

@@ -1,4 +1,3 @@
-from django.template.loader import render_to_string
 from django.utils.html import format_html
 
 from dn.sync.models import Dotation as DotationChoices
@@ -12,9 +11,7 @@ from gsl.core.columns import (
     TextAlign,
     YesNoColumn,
 )
-from gsl.core.templatetags.gsl_filters import euro_value, percent_value
 from gsl.projet.constants import NotificationStatus, ProjetStatus
-from ui.templatetags.ui_tags import ui_status_badge
 
 
 def wrap_emoji(display_str):
@@ -41,9 +38,6 @@ class Assiette(MoneyColumn):
     decimals = 2
     sort_param = "assiette"
 
-    def other_dotation_value(self, other_dotation):
-        return euro_value(other_dotation.assiette, 2)
-
 
 class MontantRetenu(MoneyColumn):
     key = "montant_retenu"
@@ -61,9 +55,6 @@ class MontantRetenu(MoneyColumn):
             super().to_html(value),
         )
 
-    def other_dotation_value(self, other_dotation):
-        return euro_value(other_dotation.montant_retenu, 2)
-
 
 class Taux(PercentColumn):
     key = "taux"
@@ -73,9 +64,6 @@ class Taux(PercentColumn):
     width = ColumnWidth.MIN_105
     sort_param = "taux"
 
-    def other_dotation_value(self, other_dotation):
-        return percent_value(other_dotation.taux_retenu, 2)
-
 
 class Categorie(Column):
     key = "categorie"
@@ -83,9 +71,6 @@ class Categorie(Column):
     path = "enveloppe_projet.categorie_label"
     max_3_lines = True
     width = ColumnWidth.MIN_180
-
-    def other_dotation_value(self, other_dotation):
-        return other_dotation.categorie_label
 
 
 class Statut(ChoiceColumn):
@@ -109,12 +94,6 @@ class Statut(ChoiceColumn):
             wrap_emoji(value.label),
         )
 
-    def other_dotation_value(self, other_dotation):
-        return format_html(
-            '<div class="gsl-projet-table__status">{}</div>',
-            wrap_emoji(other_dotation.get_status_display()),
-        )
-
 
 class Notification(ChoiceColumn):
     key = "notification"
@@ -127,15 +106,6 @@ class Notification(ChoiceColumn):
     def value(self, enveloppe_projet):
         status = super().value(enveloppe_projet)
         return NotificationStatus(status) if status else None
-
-    def other_dotation_value(self, other_dotation):
-        status = other_dotation.notification_status
-        if not status:
-            return "/"
-        return render_to_string(
-            "ui/components/status_badge.html",
-            ui_status_badge(type=status, **{"class": "fr-badge--sm"}),
-        )
 
 
 class AvisCommissionDetr(YesNoColumn):

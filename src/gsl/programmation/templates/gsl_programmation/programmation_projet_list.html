@@ -104,27 +104,31 @@
                             </thead>
                             <tbody id="projet-list">
                                 {% for row in rows %}
-                                    {% with enveloppe_projet=row.obj projet=row.obj.projet %}
-                                        <tr {% if row.other_dotation_rows %} class="gsl-projet-table__row--double-dotation"{% endif %}>
-                                            <td class="gsl-projet-table__sticky-left-1">
-                                                <div class="fr-checkbox-group fr-checkbox-group--sm">
-                                                    <input id="checkbox-{{ enveloppe_projet.id }}"
-                                                           type="checkbox"
-                                                           value="{{ enveloppe_projet.id }}"
-                                                           data-actions="{{ enveloppe_projet|bulk_actions:"programmation" }}"
-                                                           data-bulk-selection-target="rowCheckbox"
-                                                           data-action="change->bulk-selection#refresh">
-                                                    <label class="fr-label gsl-projet-table__checkbox-label"
-                                                           for="checkbox-{{ enveloppe_projet.id }}">
-                                                        <span class="fr-sr-only fr-hint-text">Cocher le projet N°{{ enveloppe_projet.projet.dossier_ds.ds_number }}</span>
-                                                    </label>
-                                                </div>
-                                            </td>
-                                            {% for cell in row.cells %}
-                                                <td class="{{ cell.column.td_classes }}">{% include cell.column.template_name with column=cell.column %}</td>
-                                            {% endfor %}
-                                        </tr>
-                                        {% include "gsl_programmation/table_cells/_other_dotation_row.html" %}
+                                    {% with enveloppe_projet=row.dotations.0.enveloppe_projet projet=row.projet %}
+                                        {% for dotation in row.dotations %}
+                                            {% if forloop.first %}
+                                                <tr {% if not forloop.last %}class="gsl-projet-table__row--continued"{% endif %}>
+                                                    <td class="gsl-projet-table__sticky-left-1"
+                                                        rowspan="{{ row.dotations|length }}">
+                                                        <div class="fr-checkbox-group fr-checkbox-group--sm">
+                                                            <input id="checkbox-{{ enveloppe_projet.id }}"
+                                                                   type="checkbox"
+                                                                   value="{{ enveloppe_projet.id }}"
+                                                                   data-actions="{{ enveloppe_projet|bulk_actions:"programmation" }}"
+                                                                   data-bulk-selection-target="rowCheckbox"
+                                                                   data-action="change->bulk-selection#refresh">
+                                                            <label class="fr-label gsl-projet-table__checkbox-label"
+                                                                   for="checkbox-{{ enveloppe_projet.id }}">
+                                                                <span class="fr-sr-only fr-hint-text">Cocher le projet N°{{ enveloppe_projet.projet.dossier_ds.ds_number }}</span>
+                                                            </label>
+                                                        </div>
+                                                    </td>
+                                            {% else %}
+                                                <tr class="gsl-projet-table__row--other-dotation {% if not forloop.last %}gsl-projet-table__row--continued{% endif %}">
+                                            {% endif %}
+                                                {% include "gsl_core/table_cells/_row_cells.html" %}
+                                            </tr>
+                                        {% endfor %}
                                     {% endwith %}
                                 {% empty %}
                                     <tr>

@@ -293,7 +293,8 @@ ul.no-list-style li {
 }
 
 
-.gsl-projet-table table tbody td:first-child {
+/* Rows after the first dotation of a projet start in a middle column */
+.gsl-projet-table table tbody tr:not(.gsl-projet-table__row--continued + tr) td:first-child {
     padding-left: 1.5em;
 }
 
@@ -334,15 +335,6 @@ ul.no-list-style li {
 .gsl-projet-table thead .gsl-projet-table__sticky-right-1,
 .gsl-projet-table thead .gsl-projet-table__sticky-right-2 {
     z-index: 3;
-}
-
-.gsl-projet-table__row--other-dotation .gsl-projet-table__sticky-left-1,
-.gsl-projet-table__row--other-dotation .gsl-projet-table__sticky-left-2,
-.gsl-projet-table__row--other-dotation .gsl-projet-table__sticky-left-3,
-.gsl-projet-table__row--other-dotation .gsl-projet-table__sticky-right,
-.gsl-projet-table__row--other-dotation .gsl-projet-table__sticky-right-1,
-.gsl-projet-table__row--other-dotation .gsl-projet-table__sticky-right-2 {
-    background-color: var(--background-default-grey-hover);
 }
 
 .gsl-projet-table__sticky-left-1 {
@@ -762,9 +754,18 @@ ul.no-list-style li {
     break-inside: avoid;
 }
 
-/* Double dotation: lighter border between main row and other-dotation row */
-.gsl-projet-table .fr-table__content table tbody tr.gsl-projet-table__row--double-dotation td {
-    background-image: linear-gradient(0deg, var(--border-disabled-grey), var(--border-disabled-grey));
+/* Rows of the dotations of a projet: one block, the projet cells spanning them */
+.gsl-projet-table .fr-table__content table tbody tr.gsl-projet-table__row--continued td:not([rowspan]) {
+    background-size: 0 0;
+}
+
+.gsl-projet-table .fr-table__content table tbody td[rowspan] {
+    vertical-align: top;
+}
+
+.gsl-projet-table .gsl-projet-table__row--other-dotation td {
+    color: var(--text-mention-grey);
+    font-style: italic;
 }
 
 .gsl-column-visibility-dropdown .gsl-column-visibility-reset {

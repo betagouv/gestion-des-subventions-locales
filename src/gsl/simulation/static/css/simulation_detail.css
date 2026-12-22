@@ -13,12 +13,6 @@
   display: inline-block;
 }
 
-.gsl-projet-table__row--other-dotation .gsl-col--statut {
-  padding: 0;
-  text-align: right;
-  white-space: nowrap;
-}
-
 /* buttons */
 
 .accept-button{
@@ -56,8 +50,7 @@
   white-space: nowrap;
 }
 
-.gsl-projet-table td.gsl-projet-table__cell--status .gsl-projet-table__status,
-.gsl-projet-table__row--other-dotation .gsl-col--statut .gsl-projet-table__status {
+.gsl-projet-table td.gsl-projet-table__cell--status .gsl-projet-table__status {
   padding: 4px;
 }
 

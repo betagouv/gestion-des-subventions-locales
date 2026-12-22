@@ -1,13 +1,5 @@
-{% for row in rows %}
+{% for dotation in row.dotations %}
     <tr {% if not forloop.last %}class="gsl-projet-table__row--continued"{% endif %}>
-        {% for cell in row.cells %}
-            {% if cell.column.root != "projet" %}
-                <td class="{{ cell.column.td_classes }}">{% include cell.template_name with column=cell.column %}</td>
-            {% elif forloop.parentloop.first %}
-                <td class="{{ cell.column.td_classes }}" rowspan="{{ rows|length }}">
-                    {% include cell.template_name with column=cell.column %}
-                </td>
-            {% endif %}
-        {% endfor %}
+        {% include "gsl_core/table_cells/_row_cells.html" %}
     </tr>
 {% endfor %}

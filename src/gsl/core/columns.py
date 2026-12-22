@@ -66,6 +66,7 @@ class Column:
     path: Optional[str] = None
 
     template_name: str = "gsl_core/table_cells/_common_cell.html"
+    edit_template_name: Optional[str] = None
     link: Optional[CellLink] = None
     dotations: frozenset[Dotation] = frozenset(Dotation)
 
@@ -103,9 +104,6 @@ class Column:
         return value
 
     def link_url(self, obj) -> Optional[str]:
-        return None
-
-    def other_dotation_value(self, other_dotation):
         return None
 
     @property

@@ -1,8 +1,5 @@
-<div class="gsl-projet-table__status">
-    {% if enveloppe_projet.is_notified %}
-        {% load simulation_filters %}
-        {{ cell.html|split_symbol_and_status|safe }}
-    {% else %}
-        {% include "includes/_status_dropdown_buttons.html" with table=True %}
-    {% endif %}
-</div>
+{% if enveloppe_projet.is_notified %}
+    {{ cell.html }}
+{% else %}
+    <div class="gsl-projet-table__status">{% include "includes/_status_dropdown_buttons.html" with table=True %}</div>
+{% endif %}

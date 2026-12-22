@@ -175,7 +175,6 @@ class TestDoubleDotationDisplayOnDetrSimulation:
         assert str(projet.dossier_ds.projet_intitule) in content
         # Check for other-dotation row indicating DSIL information
         assert "gsl-projet-table__row--other-dotation" in content
-        assert "Informations pour la dotation DSIL" in content
 
     def test_detr_simulation_shows_both_dotation_amounts(
         self, client_logged_in, detr_envelope, double_enveloppe_projet, dsil_envelope

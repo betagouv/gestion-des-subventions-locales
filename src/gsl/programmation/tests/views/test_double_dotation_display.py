@@ -100,7 +100,6 @@ class TestDoubleDotationDisplayOnDetrProgrammation:
 
         # Check for other-dotation row indicating DSIL information
         assert "gsl-projet-table__row--other-dotation" in content
-        assert "Informations pour la dotation DSIL" in content
 
     def test_detr_programming_page_shows_dsil_amount(
         self, client_logged_in, detr_envelope, dsil_envelope, double_enveloppe_projet

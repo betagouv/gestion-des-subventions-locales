@@ -1,4 +1,4 @@
-from gsl.core.tables import Table
+from gsl.core.tables import Row, RowDotation, Table
 from gsl.programmation import columns as programmation_columns
 from gsl.projet.columns import dotation as dotation_columns
 from gsl.projet.columns import projet as projet_columns
@@ -19,6 +19,7 @@ PROGRAMMATION_TABLE_COLUMNS = (
     projet_columns.Cofinancements(),
     projet_columns.Zonage(),
     projet_columns.Contractualisation(),
+    dotation_columns.Dotation(),
     projet_columns.CoutTotal(),
     projet_columns.MontantSollicite(),
     dotation_columns.TauxSollicite(),
@@ -41,7 +42,13 @@ PROGRAMMATION_TABLE_COLUMNS = (
 
 
 class ProgrammationTable(Table):
-    roots = {"enveloppe_projet": "", "projet": "projet"}
-
-    def other_dotations(self, enveloppe_projet):
-        return enveloppe_projet.other_dotations_in_the_same_campagne
+    def row(self, enveloppe_projet):
+        other_dotations = [
+            RowDotation(other_dotation, other=True)
+            for other_dotation in enveloppe_projet.other_dotations_in_the_same_campagne
+        ]
+        return Row(
+            self.columns,
+            enveloppe_projet.projet,
+            [RowDotation(enveloppe_projet), *other_dotations],
+        )

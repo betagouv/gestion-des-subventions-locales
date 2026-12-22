@@ -1,7 +1,0 @@
-{% if cell.html is not None %}
-    {% if cell.column.max_3_lines %}
-        <span class="max-3-lines" title="{{ cell.html }}">{{ cell.html }}</span>
-    {% else %}
-        {{ cell.html }}
-    {% endif %}
-{% endif %}
