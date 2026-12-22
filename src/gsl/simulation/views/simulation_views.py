@@ -1,8 +1,5 @@
-from datetime import date
-
-import tablib
 from django.db.models import Prefetch
-from django.http import HttpResponse, QueryDict
+from django.http import QueryDict
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -23,7 +20,11 @@ from gsl.core.matomo_constants import (
     MATOMO_CATEGORY_SIMULATION,
 )
 from gsl.core.models import Perimetre
-from gsl.core.view_mixins import FilterSkiplinksMixin, NoFeedbackHtmxFormViewMixin
+from gsl.core.view_mixins import (
+    FilterSkiplinksMixin,
+    NoFeedbackHtmxFormViewMixin,
+    TableMixin,
+)
 from gsl.programmation.models import Enveloppe
 from gsl.projet.models import EnveloppeProjet
 
@@ -39,13 +40,6 @@ from ..models import (
 )
 from ..tables import SimulationTable, columns_for_dotation
 from .bulk_status_views import BulkStatusWizard
-
-EXPORT_CONTENT_TYPES = {
-    "xls": "application/vnd.ms-excel",
-    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "csv": "text/csv",
-    "ods": "application/vnd.oasis.opendocument.spreadsheet",
-}
 
 
 class SimulationListView(ListView):
@@ -76,11 +70,26 @@ class SimulationListView(ListView):
         return qs
 
 
-class SimulationDetailView(FilterSkiplinksMixin, SingleObjectMixin, FilterView):
+class SimulationDetailView(
+    TableMixin, FilterSkiplinksMixin, SingleObjectMixin, FilterView
+):
     filterset_class = SimulationProjetFilters
     template_name = "gsl_simulation/simulation_detail.html"
+    table_class = SimulationTable
 
-    PARAMS_NOT_FILTERS = {"page", "reset_filters"}
+    PARAMS_NOT_FILTERS = {"page", "reset_filters", "export", "columns"}
+
+    def get_table_columns(self):
+        return columns_for_dotation(self.object.dotation)
+
+    def get_export_filename(self):
+        return f"simulation {self.object.title}"
+
+    def export_response(self, export_type):
+        response = super().export_response(export_type)
+        self.object.downloaded_at = timezone.now()
+        self.object.save(update_fields=["downloaded_at"])
+        return response
 
     def get_queryset(self):
         return Simulation.objects.visible_for_user(self.request.user).select_related(
@@ -132,7 +141,6 @@ class SimulationDetailView(FilterSkiplinksMixin, SingleObjectMixin, FilterView):
         simulation = self.object
         context = super().get_context_data(**kwargs)
         aggregates = self.filterset.qs.totals()
-        table = SimulationTable(columns_for_dotation(simulation.dotation))
         context.update(
             {
                 "simulation": simulation,
@@ -149,10 +157,7 @@ class SimulationDetailView(FilterSkiplinksMixin, SingleObjectMixin, FilterView):
                 "enveloppes": [simulation.enveloppe],
                 "dotations": Dotation.values,
                 "current_order": self.request.GET.get("order", ""),
-                "columns": table.columns,
-                "rows": table.rows(context["object_list"]),
                 "aggregates": aggregates,
-                "export_types": list(EXPORT_CONTENT_TYPES),
                 "matomo_category_simulation": MATOMO_CATEGORY_SIMULATION,
                 "matomo_action_export": MATOMO_ACTION_EXPORT,
             }
@@ -297,37 +302,3 @@ class SimulationColumnsVisibilityView(NoFeedbackHtmxFormViewMixin, UpdateView):
         return Simulation.objects.filter(
             enveloppe__in=Enveloppe.objects.for_user(self.request.user)
         )
-
-
-class FilteredProjetsExportView(SimulationDetailView):
-    def get(self, request, *args, **kwargs):
-        export_type = self.kwargs["type"]
-        if export_type not in EXPORT_CONTENT_TYPES:
-            return HttpResponse("Invalid export type", status=400)
-
-        self.object = self.get_object()
-        requested = set(request.GET.getlist("columns"))
-        columns = [
-            column
-            for column in columns_for_dotation(self.object.dotation)
-            if not column.hideable or column.css_key in requested
-        ]
-        dataset = tablib.Dataset(headers=[column.label for column in columns])
-        simulation_projets = self.get_filterset(self.filterset_class).qs
-        table = SimulationTable(columns)
-        for simulation_projet in simulation_projets:
-            cells = table.row(simulation_projet).dotations[0].cells
-            dataset.append([cell.column.to_export(cell.value) for cell in cells])
-        # Spreadsheet apps would run user-typed text starting with "=" as a formula.
-        options = {"escape": True} if export_type == "xlsx" else {}
-        export_data = dataset.export(export_type, **options)
-
-        response = HttpResponse(
-            export_data, content_type=EXPORT_CONTENT_TYPES[export_type]
-        )
-        response["Content-Disposition"] = (
-            f'attachment; filename="{date.today().strftime("%Y-%m-%d")} simulation {self.object.title}.{export_type}"'
-        )
-        self.object.downloaded_at = timezone.now()
-        self.object.save(update_fields=["downloaded_at"])
-        return response

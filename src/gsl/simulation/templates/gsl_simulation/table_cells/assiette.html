@@ -1,13 +1,13 @@
 {% load gsl_filters %}
-{% if simu.enveloppe_projet.is_notified or simu.status == "cancelled" or simu.status == "dismissed" %}
+{% if dotation.enveloppe_projet.is_notified or dotation.simulation_projet.status == "cancelled" or dotation.simulation_projet.status == "dismissed" %}
     {{ cell.html }}
 {% else %}
     <span>{{ cell.html }}</span>
     <button type="button"
             class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-edit-line gsl-cell-edit-btn"
             aria-expanded="false"
-            aria-controls="edit-assiette-{{ simu.pk }}"
-            hx-get="{% url 'simulation:edit-assiette' simu.pk %}{% querystring %}"
+            aria-controls="edit-assiette-{{ dotation.simulation_projet.pk }}"
+            hx-get="{% url 'simulation:edit-assiette' dotation.simulation_projet.pk %}{% querystring %}"
             hx-target="closest td"
             hx-swap="beforeend"
             aria-label="Modifier l'assiette"></button>

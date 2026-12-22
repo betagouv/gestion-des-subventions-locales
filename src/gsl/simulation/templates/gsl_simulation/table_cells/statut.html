@@ -1,5 +1,7 @@
-{% if enveloppe_projet.is_notified %}
+{% if dotation.enveloppe_projet.is_notified %}
     {{ cell.html }}
 {% else %}
-    <div class="gsl-projet-table__status">{% include "includes/_status_dropdown_buttons.html" with table=True %}</div>
+    <div class="gsl-projet-table__status">
+        {% include "includes/_status_dropdown_buttons.html" with table=True simu=dotation.simulation_projet projet=row.projet %}
+    </div>
 {% endif %}

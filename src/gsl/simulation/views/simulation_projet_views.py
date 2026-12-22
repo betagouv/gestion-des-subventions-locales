@@ -100,9 +100,6 @@ class SimulationTableCellEditMixin(UpdateView):
         total_amount_granted = totals["total_amount_granted"]
         table = SimulationTable(columns_for_dotation(self.object.dotation))
         context = {
-            "simu": self.object,
-            "enveloppe_projet": self.object.enveloppe_projet,
-            "projet": self.object.projet,
             "status_summary": self.object.simulation.get_projet_status_summary(),
             "total_amount_granted": total_amount_granted,
             "columns": table.columns,
@@ -209,9 +206,6 @@ class RefreshSimulationRowView(DetailView):
         table = SimulationTable(columns_for_dotation(simulation_projet.dotation))
         context.update(
             {
-                "simu": simulation_projet,
-                "enveloppe_projet": simulation_projet.enveloppe_projet,
-                "projet": simulation_projet.projet,
                 "columns": table.columns,
                 "row": table.row(simulation_projet),
                 "dotations": Dotation.values,

@@ -65,6 +65,7 @@
                 <li class="fr-mb-2v">
                     {% include "gsl_core/_column_visibility_dropdown.html" with table_wrapper_id="programmation-table-wrapper" %}
                 </li>
+                <li class="fr-mb-2v">{% include "gsl_core/_export_dropdown.html" %}</li>
             </ul>
         </div>
         <div class="fr-table fr-table--multiline fr-table--xs fr-table--no-caption gsl-projet-table"
@@ -105,7 +106,7 @@
                             <tbody id="projet-list">
                                 {% for row in rows %}
                                     {% with enveloppe_projet=row.dotations.0.enveloppe_projet projet=row.projet %}
-                                        {% for dotation in row.dotations %}
+                                        {% for dotation, cells in row.lines %}
                                             {% if forloop.first %}
                                                 <tr {% if not forloop.last %}class="gsl-projet-table__row--continued"{% endif %}>
                                                     <td class="gsl-projet-table__sticky-left-1"

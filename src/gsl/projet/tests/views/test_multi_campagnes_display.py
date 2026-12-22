@@ -7,6 +7,9 @@ Projet used throughout (N = default campagne):
 - campagne N+1: DETR processing, DSIL accepted
 """
 
+import csv
+import io
+
 import pytest
 from bs4 import BeautifulSoup
 from django.urls import reverse
@@ -111,6 +114,25 @@ def test_projet_list_displays_both_dotations_of_the_campagne(
         for row in _table_rows(response, "table-projets")
     ]
     assert statuses_by_row == [{status} for status in expected_statuses]
+
+
+@pytest.mark.parametrize("campagne", (CAMPAGNE_N, CAMPAGNE_N_PLUS_1))
+def test_projet_list_export_has_one_line_per_dotation_of_the_campagne(
+    client, simulations, campagne
+):
+    response = client.get(
+        reverse("projet:list", kwargs={"campagne": campagne}),
+        {"export": "csv", "columns": ["dotation"]},
+    )
+
+    assert response.status_code == 200
+    header, *lines = list(csv.reader(io.StringIO(response.content.decode())))
+    intitule_index = header.index("Intitulé du projet")
+    dotation_index = header.index("Dotation")
+    assert [(line[intitule_index], line[dotation_index]) for line in lines] == [
+        ("Projet multi-campagnes", Dotation.DETR),
+        ("Projet multi-campagnes", Dotation.DSIL),
+    ]
 
 
 # Simulations ==========================================================================

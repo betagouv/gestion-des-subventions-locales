@@ -1,4 +1,4 @@
-{% for cell in dotation.cells %}
+{% for cell in cells %}
     <td class="{{ cell.column.td_classes }}"
         {% if cell.rowspan > 1 %}rowspan="{{ cell.rowspan }}"{% endif %}>
         {% if cell.placeholder is None %}

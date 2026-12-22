@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any, Optional
 
+import tablib
+
 from gsl.core.columns import Column
 
 OTHER_DOTATION_LABEL = "Autre dotation"
@@ -34,32 +36,14 @@ def _cell(column, root, editable, rowspan=1):
     return Cell(column, column.value(root), column.link_url(root), editable, rowspan)
 
 
+@dataclass(frozen=True)
 class RowDotation:
     """A dotation of the row's projet; `other` marks a read-only one shown for
     reference under the dotation the table lists."""
 
-    def __init__(self, enveloppe_projet, simulation_projet=None, other=False):
-        self.enveloppe_projet = enveloppe_projet
-        self.simulation_projet = simulation_projet
-        self.other = other
-        # Set by the `Row` the dotation belongs to
-        self.row = None
-
-    @cached_property
-    def cells(self):
-        """Cells of the dotation, the spanning projet ones only on the first."""
-        cells = []
-        for column in self.row.columns:
-            if column.root != "projet":
-                root = getattr(self, column.root)
-                cells.append(_cell(column, root, not self.other))
-            elif self is self.row.dotations[0]:
-                cells.append(self.row.projet_cells[column])
-            elif not self.row.spans(column):
-                # The intitulé, which can't be hidden, carries the label.
-                label = "" if column.hideable else OTHER_DOTATION_LABEL
-                cells.append(Cell(column, None, placeholder=label))
-        return cells
+    enveloppe_projet: Any
+    simulation_projet: Any = None
+    other: bool = False
 
 
 class Row:
@@ -67,8 +51,31 @@ class Row:
         self.columns = columns
         self.projet = projet
         self.dotations = dotations
-        for dotation in dotations:
-            dotation.row = self
+
+    def cell(self, dotation, column):
+        if column.root == "projet":
+            return self.projet_cells[column]
+        return _cell(column, getattr(dotation, column.root), not dotation.other)
+
+    @cached_property
+    def lines(self):
+        """Each dotation with its cells, the spanning projet ones only on the
+        first."""
+        return [
+            (dotation, self._line_cells(dotation, first=index == 0))
+            for index, dotation in enumerate(self.dotations)
+        ]
+
+    def _line_cells(self, dotation, first):
+        cells = []
+        for column in self.columns:
+            if column.root != "projet" or first:
+                cells.append(self.cell(dotation, column))
+            elif not self.spans(column):
+                # The intitulé, which can't be hidden, carries the label.
+                label = "" if column.hideable else OTHER_DOTATION_LABEL
+                cells.append(Cell(column, None, placeholder=label))
+        return cells
 
     def spans(self, column):
         """Whether the projet cell of `column` spans all the dotations.
@@ -102,3 +109,17 @@ class Table:
 
     def rows(self, objects):
         return [self.row(obj) for obj in objects]
+
+    def export(self, objects) -> tablib.Dataset:
+        """One line per dotation listed by the table, other dotations left out."""
+        dataset = tablib.Dataset(headers=[column.label for column in self.columns])
+        for row in self.rows(objects):
+            for dotation in row.dotations:
+                if not dotation.other:
+                    dataset.append(
+                        [
+                            column.to_export(row.cell(dotation, column).value)
+                            for column in self.columns
+                        ]
+                    )
+        return dataset

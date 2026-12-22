@@ -1,6 +1,66 @@
+from datetime import date
+
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.utils.http import url_has_allowed_host_and_scheme
 from django_htmx.http import trigger_client_event
+
+EXPORT_CONTENT_TYPES = {
+    "xls": "application/vnd.ms-excel",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "csv": "text/csv",
+    "ods": "application/vnd.oasis.opendocument.spreadsheet",
+}
+
+
+class TableMixin:
+    """Shows the listed objects of a filtered page as a table, and serves them as
+    a spreadsheet when `?export=<format>` is given, with the columns that can't
+    be hidden plus the hideable ones listed in `?columns=`."""
+
+    table_class = None
+
+    def get_table_columns(self):
+        raise NotImplementedError
+
+    def get_export_filename(self):
+        raise NotImplementedError
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        table = self.table_class(self.get_table_columns())
+        context["columns"] = table.columns
+        context["rows"] = table.rows(context["object_list"])
+        context["export_types"] = list(EXPORT_CONTENT_TYPES)
+        return context
+
+    def get(self, request, *args, **kwargs):
+        export_type = request.GET.get("export")
+        if export_type is None:
+            return super().get(request, *args, **kwargs)
+        if export_type not in EXPORT_CONTENT_TYPES:
+            return HttpResponseBadRequest("Invalid export type")
+        return self.export_response(export_type)
+
+    def export_response(self, export_type):
+        objects = self.get_filterset(self.get_filterset_class()).qs
+        requested = set(self.request.GET.getlist("columns"))
+        columns = [
+            column
+            for column in self.get_table_columns()
+            if not column.hideable or column.css_key in requested
+        ]
+        dataset = self.table_class(columns).export(objects)
+        # Spreadsheet apps would run user-typed text starting with "=" as a formula.
+        options = {"escape": True} if export_type == "xlsx" else {}
+        response = HttpResponse(
+            dataset.export(export_type, **options),
+            content_type=EXPORT_CONTENT_TYPES[export_type],
+        )
+        filename = f"{date.today():%Y-%m-%d} {self.get_export_filename()}"
+        response["Content-Disposition"] = (
+            f'attachment; filename="{filename}.{export_type}"'
+        )
+        return response
 
 
 class SafeRedirectMixin:

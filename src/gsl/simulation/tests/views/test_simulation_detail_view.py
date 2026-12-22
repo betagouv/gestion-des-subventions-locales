@@ -27,9 +27,7 @@ from gsl.projet.tests.factories import (
 
 from ...models import SimulationProjet
 from ...tables import columns_for_dotation
-from ...views.simulation_views import (
-    FilteredProjetsExportView,
-)
+from ...views.simulation_views import SimulationDetailView
 from ..factories import (
     SimulationFactory,
     SimulationProjetFactory,
@@ -116,10 +114,13 @@ def test_get_filter_projets_export_view(export_type, content_type):
 
     ### Act
     req = RequestFactory(user=user)
-    view = FilteredProjetsExportView()
-    kwargs = {"slug": simulation.slug, "type": export_type}
-    url = reverse("simulation:simulation-projets-export", kwargs=kwargs)
-    request = req.get(url, data={"status": [SimulationProjet.STATUS_ACCEPTED]})
+    view = SimulationDetailView()
+    kwargs = {"slug": simulation.slug}
+    url = reverse("simulation:simulation-detail", kwargs=kwargs)
+    request = req.get(
+        url,
+        data={"status": [SimulationProjet.STATUS_ACCEPTED], "export": export_type},
+    )
     request.resolver_match = resolve(url)
     view.request = request
     view.kwargs = kwargs
@@ -325,11 +326,13 @@ DETR_COLUMNS = ["seuil-commission-detr", "avis-commission-detr"]
 
 
 def _export(simulation, user, export_type="csv", **query_params):
-    kwargs = {"slug": simulation.slug, "type": export_type}
-    url = reverse("simulation:simulation-projets-export", kwargs=kwargs)
-    request = RequestFactory(user=user).get(url, data=query_params)
+    kwargs = {"slug": simulation.slug}
+    url = reverse("simulation:simulation-detail", kwargs=kwargs)
+    request = RequestFactory(user=user).get(
+        url, data={**query_params, "export": export_type}
+    )
     request.resolver_match = resolve(url)
-    view = FilteredProjetsExportView()
+    view = SimulationDetailView()
     view.request = request
     view.kwargs = kwargs
     return view.get(request)
@@ -349,6 +352,20 @@ class TestExportColumns:
 
         headers = _csv_rows(response)[0]
         assert headers == ["Date de dépôt", "Intitulé du projet", "Arrondissement"]
+
+    def test_export_keeps_only_the_filters_in_the_saved_ones(self):
+        user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
+        simulation = _simulation_with_one_projet(user)
+
+        _export(
+            simulation,
+            user,
+            status=[SimulationProjet.STATUS_ACCEPTED],
+            columns=["arrondissement"],
+        )
+
+        simulation.refresh_from_db()
+        assert simulation.filters == {"status": [SimulationProjet.STATUS_ACCEPTED]}
 
     def test_export_without_requested_columns_keeps_only_unhideable_ones(self):
         user = CollegueFactory(perimetre=PerimetreDepartementalFactory())
