@@ -48,7 +48,7 @@ from ..models import (
     SimulationProjet,
     SimulationProjetQuerySet,
 )
-from ..table_columns import columns_for_dotation
+from ..tables import SimulationTable, columns_for_dotation
 
 
 class SimulationTableCellEditMixin(UpdateView):
@@ -85,28 +85,28 @@ class SimulationTableCellEditMixin(UpdateView):
         self._queue_matomo_event("invalide")
         return super().form_invalid(form)
 
-    def _get_projets_queryset_with_filters(self):
+    def _get_filtered_simulation_projets(self):
         simulation = self.object.simulation
         filterset = SimulationProjetFilters(
             data=self.request.GET or None,
+            queryset=SimulationProjet.objects.active().filter(simulation=simulation),
             request=self.request,
-            slug=simulation.slug,
+            dotation=simulation.dotation,
         )
-        return filterset.qs.filter(
-            enveloppeprojet__simulationprojet__simulation=simulation
-        )
+        return filterset.qs
 
     def render_success_partial(self):
-        total_amount_granted = self.object.simulation.get_total_amount_granted(
-            self._get_projets_queryset_with_filters()
-        )
+        totals = self._get_filtered_simulation_projets().totals()
+        total_amount_granted = totals["total_amount_granted"]
+        table = SimulationTable(columns_for_dotation(self.object.dotation))
         context = {
             "simu": self.object,
             "enveloppe_projet": self.object.enveloppe_projet,
             "projet": self.object.projet,
             "status_summary": self.object.simulation.get_projet_status_summary(),
             "total_amount_granted": total_amount_granted,
-            "columns": columns_for_dotation(self.object.dotation),
+            "columns": table.columns,
+            "row": table.row(self.object),
             "dotations": Dotation.values,
         }
         # We only update the enveloppe summary line when the project is accepted,
@@ -206,12 +206,14 @@ class RefreshSimulationRowView(DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         simulation_projet = self.object
+        table = SimulationTable(columns_for_dotation(simulation_projet.dotation))
         context.update(
             {
                 "simu": simulation_projet,
                 "enveloppe_projet": simulation_projet.enveloppe_projet,
                 "projet": simulation_projet.projet,
-                "columns": columns_for_dotation(simulation_projet.dotation),
+                "columns": table.columns,
+                "row": table.row(simulation_projet),
                 "dotations": Dotation.values,
                 "hx_swap_oob": True,
             }

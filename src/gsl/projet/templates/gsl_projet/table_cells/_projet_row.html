@@ -1,19 +1,5 @@
-{% load gsl_filters %}
-
-{% with projet.enveloppeprojet_set.all|sort:"dotation" as enveloppe_projets %}
-    {% with row_url=projet.get_absolute_url %}
-        <tr>
-            {% for column in columns %}
-                {% if column.per_dotation %}
-                    <td class="{{ column.td_classes }}">
-                        {% for enveloppe_projet in enveloppe_projets %}
-                            <div>{% include column.template_name %}</div>
-                        {% endfor %}
-                    </td>
-                {% else %}
-                    <td class="{{ column.td_classes }}">{% include column.template_name %}</td>
-                {% endif %}
-            {% endfor %}
-        </tr>
-    {% endwith %}
-{% endwith %}
+{% for dotation in row.dotations %}
+    <tr {% if not forloop.last %}class="gsl-projet-table__row--continued"{% endif %}>
+        {% include "gsl_core/table_cells/_row_cells.html" %}
+    </tr>
+{% endfor %}

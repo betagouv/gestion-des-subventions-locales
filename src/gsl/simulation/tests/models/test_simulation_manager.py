@@ -8,7 +8,6 @@ from gsl.core.tests.factories import (
 from gsl.programmation.tests.factories import (
     DsilEnveloppeFactory,
 )
-from gsl.projet.models import Projet
 
 from ...models import Simulation, SimulationProjet
 from ..factories import SimulationFactory, SimulationProjetFactory
@@ -41,7 +40,7 @@ def simulation():
 
 
 @pytest.mark.django_db
-def test_get_total_amount_granted(simulation):
+def test_total_amount_granted(simulation):
     # must be included
     accepted_projet = SimulationProjetFactory(
         simulation=simulation,
@@ -88,11 +87,11 @@ def test_get_total_amount_granted(simulation):
         montant=8_000,
     )
 
-    qs = Projet.objects.filter(enveloppeprojet__simulationprojet__simulation=simulation)
-    assert simulation.get_total_amount_granted(qs) == 1_200 + 2_300
+    totals = SimulationProjet.objects.filter(simulation=simulation).totals()
+    assert totals["total_amount_granted"] == 1_200 + 2_300
 
 
 @pytest.mark.django_db
-def test_get_total_amount_granted_with_empty_qs(simulation):
-    qs = Projet.objects.all()
-    assert simulation.get_total_amount_granted(qs) == 0
+def test_total_amount_granted_with_empty_qs():
+    totals = SimulationProjet.objects.none().totals()
+    assert totals["total_amount_granted"] == 0

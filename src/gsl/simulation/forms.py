@@ -23,7 +23,7 @@ from .models import (
     Simulation,
     SimulationProjet,
 )
-from .table_columns import columns_for_dotation
+from .tables import columns_for_dotation
 
 logger = getLogger(__name__)
 

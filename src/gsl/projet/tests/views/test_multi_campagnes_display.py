@@ -102,13 +102,15 @@ def test_projet_list_displays_both_dotations_of_the_campagne(
     response = client.get(reverse("projet:list", kwargs={"campagne": campagne}))
 
     assert response.status_code == 200
-    (row,) = _table_rows(response, "table-projets")
-    for status in expected_statuses:
-        assert status in row
-    for status in {REFUSE, CLASSE_SANS_SUITE, EN_TRAITEMENT, ACCEPTE} - set(
-        expected_statuses
-    ):
-        assert status not in row
+    statuses_by_row = [
+        {
+            status
+            for status in {REFUSE, CLASSE_SANS_SUITE, EN_TRAITEMENT, ACCEPTE}
+            if status in row
+        }
+        for row in _table_rows(response, "table-projets")
+    ]
+    assert statuses_by_row == [{status} for status in expected_statuses]
 
 
 # Simulations ==========================================================================
@@ -141,7 +143,7 @@ def test_simulation_displays_the_other_dotation_of_the_campagne(
     assert response.status_code == 200
     main_row, other_dotation_row = _table_rows(response, "table-simulation")
     assert main_status in main_row
-    assert f"Informations pour la dotation {other_dotation}" in other_dotation_row
+    assert other_dotation in other_dotation_row.split()
     assert other_status in other_dotation_row
 
 
@@ -170,7 +172,7 @@ def test_programmation_displays_the_other_dotation_of_the_campagne(
     assert response.status_code == 200
     main_row, other_dotation_row = _table_rows(response, "table-programmation")
     assert main_status in main_row
-    assert f"Informations pour la dotation {other_dotation}" in other_dotation_row
+    assert other_dotation in other_dotation_row.split()
     assert other_status in other_dotation_row
 
 

@@ -5,27 +5,6 @@
   font-weight: 500;
 }
 
-td.gsl-projet-table__cell--dotation span {
-  font-weight: bold;
-}
-
-td.gsl-projet-table__cell--dotation > div:not(:last-child),
-td.gsl-projet-table__cell--dotation > span:not(:last-child) {
-  margin-bottom: 1rem;
-}
-
-/* other dotation */
-.gsl-projet-table .gsl-projet-table__row--other-dotation td {
-  background-color: var(--background-default-grey-hover);
-  min-height: 40px;
-  height: 40px;
-}
-
-.gsl-projet-table__row--other-dotation .gsl-col--intitule {
-  text-align: end;
-  font-style: italic;
-}
-
 /* Checkbox column: sticky at left: 0 with fixed width.
    Sticky creates a containing block for the absolutely-positioned checkbox inside. */
 .gsl-projet-table__header--checkbox,

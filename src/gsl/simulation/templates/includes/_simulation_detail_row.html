@@ -1,28 +1,31 @@
 {% load gsl_filters simulation_filters bulk_action_tags %}
 
-{% with row_url=simu.get_absolute_url actions=simu|bulk_actions:"simulation" %}
-    <tr id="simulation-{{ simu.pk }}"
-        {% if hx_swap_oob %}hx-swap-oob="true"{% endif %}
-        {% if enveloppe_projet.other_dotations_in_the_same_campagne|length > 0 %}class="gsl-projet-table__row--double-dotation"{% endif %}>
-        <td class="gsl-projet-table__cell--checkbox">
-            {% if actions %}
-                <div class="fr-checkbox-group fr-checkbox-group--sm">
-                    <input id="bulk-status-checkbox-{{ simu.pk }}"
-                           type="checkbox"
-                           value="{{ simu.pk }}"
-                           data-actions="{{ actions }}"
-                           data-bulk-selection-target="rowCheckbox"
-                           data-action="change->bulk-selection#refresh">
-                    <label class="fr-label" for="bulk-status-checkbox-{{ simu.pk }}">
-                        <span class="fr-sr-only">Sélectionner le projet N°{{ projet.dossier_ds.ds_number }}</span>
-                    </label>
-                </div>
-            {% endif %}
-        </td>
-        {% for column in columns %}
-            <td class="{{ column.td_classes }}">{% include column.template_name %}</td>
-        {% endfor %}
-    </tr>
-
-    {% include "gsl_simulation/table_cells/_other_dotation_row.html" %}
+{% with actions=simu|bulk_actions:"simulation" %}
+    {% for dotation in row.dotations %}
+        {% if forloop.first %}
+            <tr id="simulation-{{ simu.pk }}"
+                {% if hx_swap_oob %}hx-swap-oob="true"{% endif %}
+                {% if not forloop.last %}class="gsl-projet-table__row--continued"{% endif %}>
+                <td class="gsl-projet-table__cell--checkbox"
+                    rowspan="{{ row.dotations|length }}">
+                    {% if actions %}
+                        <div class="fr-checkbox-group fr-checkbox-group--sm">
+                            <input id="bulk-status-checkbox-{{ simu.pk }}"
+                                   type="checkbox"
+                                   value="{{ simu.pk }}"
+                                   data-actions="{{ actions }}"
+                                   data-bulk-selection-target="rowCheckbox"
+                                   data-action="change->bulk-selection#refresh">
+                            <label class="fr-label" for="bulk-status-checkbox-{{ simu.pk }}">
+                                <span class="fr-sr-only">Sélectionner le projet N°{{ projet.dossier_ds.ds_number }}</span>
+                            </label>
+                        </div>
+                    {% endif %}
+                </td>
+        {% else %}
+            <tr class="gsl-projet-table__row--other-dotation {% if not forloop.last %}gsl-projet-table__row--continued{% endif %}">
+        {% endif %}
+            {% include "gsl_core/table_cells/_row_cells.html" %}
+        </tr>
+    {% endfor %}
 {% endwith %}

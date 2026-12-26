@@ -1,9 +1,6 @@
-{% load gsl_filters %}
-{% column_cell_value column as items %}
-
-{% if items %}
+{% if cell.html %}
     <ul>
-        {% for item in items %}
+        {% for item in cell.html %}
             <li>{{ item }}</li>
         {% endfor %}
     </ul>

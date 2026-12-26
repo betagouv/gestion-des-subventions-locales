@@ -211,26 +211,16 @@ def active_sort_label(columns, current_order):
 
 
 @register.simple_tag(takes_context=True)
-def column_link_url(context, column):
-    url = column.link_url(context)
-    if not url:
-        return ""
-
+def cell_link_url(context, cell):
+    url = cell.url
     request = context.get("request")
-    if column.link.back and request:
+    if not url or not request:
+        return url or ""
+
+    if cell.column.link.back:
         url = f"{url}?{urlencode({'back': request.get_full_path()})}"
 
     return url
-
-
-@register.simple_tag(takes_context=True)
-def column_cell_value(context, column):
-    return column.to_html(column.value(context))
-
-
-@register.simple_tag(takes_context=True)
-def other_dotation_cell_value(context, column):
-    return column.other_dotation_value(context)
 
 
 @register.filter

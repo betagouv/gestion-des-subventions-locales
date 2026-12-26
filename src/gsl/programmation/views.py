@@ -22,7 +22,7 @@ from gsl.core.models import Perimetre
 from gsl.core.view_mixins import FilterSkiplinksMixin
 from gsl.programmation.forms import SubEnveloppeCreateForm, SubEnveloppeUpdateForm
 from gsl.programmation.models import Enveloppe
-from gsl.programmation.table_columns import PROGRAMMATION_TABLE_COLUMNS
+from gsl.programmation.tables import PROGRAMMATION_TABLE_COLUMNS, ProgrammationTable
 from gsl.programmation.utils.programmation_projet_filters import ProgrammationFilters
 from gsl.projet.models import EnveloppeProjet
 
@@ -113,6 +113,9 @@ class ProgrammationListView(FilterSkiplinksMixin, FilterView, ListView):
                 "title": title,
                 "current_order": self.request.GET.get("order", ""),
                 "columns": PROGRAMMATION_TABLE_COLUMNS,
+                "rows": ProgrammationTable(PROGRAMMATION_TABLE_COLUMNS).rows(
+                    context["enveloppe_projets"]
+                ),
             }
         )
 

@@ -1,6 +1,6 @@
 import pytest
 
-from gsl.core.table_columns import Column
+from gsl.core.columns import Column
 from gsl.core.templatetags.gsl_filters import (
     active_sort_label,
     aria_sort,

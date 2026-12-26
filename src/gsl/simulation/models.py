@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models import Count, QuerySet, Sum
+from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.forms import ValidationError
 from django_extensions.db.fields import AutoSlugField
 
@@ -124,21 +124,6 @@ class Simulation(BaseModel):
 
         return {**default_status_summary, **summary, "notified": notified_count}
 
-    def get_total_amount_granted(self, qs: QuerySet[Projet]):
-        statuses_to_include = (
-            SimulationProjet.STATUS_ACCEPTED,
-            SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
-        )
-        return (
-            qs.filter(
-                enveloppeprojet__simulationprojet__simulation=self,
-                enveloppeprojet__simulationprojet__status__in=statuses_to_include,
-            ).aggregate(Sum("enveloppeprojet__simulationprojet__montant"))[
-                "enveloppeprojet__simulationprojet__montant__sum"
-            ]
-            or 0.0
-        )
-
 
 class SimulationProjetQuerySet(models.QuerySet):
     def active(self):
@@ -146,6 +131,33 @@ class SimulationProjetQuerySet(models.QuerySet):
 
     def in_user_perimeter(self, user: Collegue):
         return self.filter(simulation__enveloppe__in=Enveloppe.objects.for_user(user))
+
+    def for_perimetre(self, perimetre: Perimetre | None):
+        return self.filter(
+            enveloppe_projet__projet__in=Projet.objects.for_perimetre(perimetre)
+        )
+
+    def annotate_notification_status(self):
+        notification_status = (
+            EnveloppeProjet.objects.annotate_notification_status()
+            .filter(pk=OuterRef("enveloppe_projet"))
+            .values("_notification_status")
+        )
+        return self.annotate(_notification_status=Subquery(notification_status))
+
+    def totals(self):
+        dossier = "enveloppe_projet__projet__dossier_ds__"
+        granted = Q(
+            status__in=(
+                SimulationProjet.STATUS_ACCEPTED,
+                SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
+            )
+        )
+        return self.aggregate(
+            total_cost=Sum(f"{dossier}finance_cout_total"),
+            total_amount_asked=Sum(f"{dossier}demande_montant"),
+            total_amount_granted=Sum("montant", filter=granted, default=0),
+        )
 
 
 class SimulationProjetManager(models.Manager.from_queryset(SimulationProjetQuerySet)):
