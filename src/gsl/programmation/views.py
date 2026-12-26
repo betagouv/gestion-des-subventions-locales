@@ -19,7 +19,7 @@ from gsl.core.matomo_constants import (
     MATOMO_CATEGORY_SOUS_ENVELOPPE,
 )
 from gsl.core.models import Perimetre
-from gsl.core.view_mixins import FilterSkiplinksMixin
+from gsl.core.view_mixins import FilterSkiplinksMixin, TableMixin
 from gsl.programmation.forms import SubEnveloppeCreateForm, SubEnveloppeUpdateForm
 from gsl.programmation.models import Enveloppe
 from gsl.programmation.tables import PROGRAMMATION_TABLE_COLUMNS, ProgrammationTable
@@ -27,12 +27,19 @@ from gsl.programmation.utils.programmation_projet_filters import ProgrammationFi
 from gsl.projet.models import EnveloppeProjet
 
 
-class ProgrammationListView(FilterSkiplinksMixin, FilterView, ListView):
+class ProgrammationListView(TableMixin, FilterSkiplinksMixin, FilterView, ListView):
     model = EnveloppeProjet
     filterset_class = ProgrammationFilters
     template_name = "gsl_programmation/programmation_projet_list.html"
     context_object_name = "enveloppe_projets"
     ordering = ["-date_programmation"]
+    table_class = ProgrammationTable
+
+    def get_table_columns(self):
+        return PROGRAMMATION_TABLE_COLUMNS
+
+    def get_export_filename(self):
+        return f"programmation {self.dotation} {self.kwargs['campagne']}"
 
     def get_queryset(self):
         return (
@@ -112,10 +119,6 @@ class ProgrammationListView(FilterSkiplinksMixin, FilterView, ListView):
                 "dotation": self.dotation,
                 "title": title,
                 "current_order": self.request.GET.get("order", ""),
-                "columns": PROGRAMMATION_TABLE_COLUMNS,
-                "rows": ProgrammationTable(PROGRAMMATION_TABLE_COLUMNS).rows(
-                    context["enveloppe_projets"]
-                ),
             }
         )
 

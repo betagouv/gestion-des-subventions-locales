@@ -42,6 +42,7 @@ from gsl.core.models import Perimetre
 from gsl.core.view_mixins import (
     FilterSkiplinksMixin,
     SafeRedirectMixin,
+    TableMixin,
 )
 from gsl.historique.models import ProjetAction
 from gsl.simulation.forms import SimulationProjetForm
@@ -563,11 +564,18 @@ class ProjetListViewFilters(ProjetFilters):
         return qs
 
 
-class ProjetListView(FilterSkiplinksMixin, FilterView, ListView):
+class ProjetListView(TableMixin, FilterSkiplinksMixin, FilterView, ListView):
     model = Projet
     paginate_by = 25
     filterset_class = ProjetListViewFilters
     template_name = "gsl_projet/projet_list.html"
+    table_class = ProjetTable
+
+    def get_table_columns(self):
+        return PROJET_TABLE_COLUMNS
+
+    def get_export_filename(self):
+        return f"projets {self.kwargs['campagne']}"
 
     def get_queryset(self):
         return Projet.objects.active().all()
@@ -593,8 +601,6 @@ class ProjetListView(FilterSkiplinksMixin, FilterView, ListView):
             get_campagne()
         ).all()
         context["enveloppes_with_children"] = True
-        context["columns"] = PROJET_TABLE_COLUMNS
-        context["rows"] = ProjetTable(PROJET_TABLE_COLUMNS).rows(context["object_list"])
         context["current_order"] = self.request.GET.get("order", "")
         context["missing_annotations_count"] = (
             Projet.objects.active()

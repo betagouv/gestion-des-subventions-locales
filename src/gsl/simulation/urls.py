@@ -12,7 +12,6 @@ from .views.simulation_projet_views import (
     SimulationProjetStatusUpdateView,
 )
 from .views.simulation_views import (
-    FilteredProjetsExportView,
     SimulationColumnsVisibilityView,
     SimulationCreateView,
     SimulationDeleteView,
@@ -51,11 +50,6 @@ urlpatterns = [
         "<int:pk>/renommer/",
         SimulationRenameView.as_view(),
         name="simulation-rename",
-    ),
-    path(
-        "voir/<slug:slug>/<str:type>/",
-        FilteredProjetsExportView.as_view(),
-        name="simulation-projets-export",
     ),
     path(
         "<int:pk>/carte/modifier/",

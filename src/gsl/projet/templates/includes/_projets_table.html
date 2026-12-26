@@ -13,7 +13,12 @@
                 <a href="{% url 'projet:a-completer-list' %}#annotations-manquantes">{{ missing_annotations_count }} avec annotations manquantes</a>
             {% endif %}
         </span>
-        {% include "gsl_core/_column_visibility_dropdown.html" with table_wrapper_id="projet-table-wrapper" %}
+        <ul class="fr-btns-group fr-btns-group--inline-lg fr-btns-group--right fr-btns-group--icon-right">
+            <li class="fr-mb-2v">
+                {% include "gsl_core/_column_visibility_dropdown.html" with table_wrapper_id="projet-table-wrapper" %}
+            </li>
+            <li class="fr-mb-2v">{% include "gsl_core/_export_dropdown.html" %}</li>
+        </ul>
     </div>
     <div class="fr-table fr-table--multiline fr-table--xs fr-table--no-caption gsl-projet-table"
          id="projet-table">

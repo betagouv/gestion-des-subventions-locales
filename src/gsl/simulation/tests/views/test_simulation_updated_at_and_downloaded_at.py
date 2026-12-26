@@ -20,7 +20,7 @@ from gsl.projet.constants import ProjetStatus
 from gsl.projet.tests.factories import EnveloppeProjetFactory
 
 from ...models import SimulationProjet
-from ...views.simulation_views import FilteredProjetsExportView
+from ...views.simulation_views import SimulationDetailView
 from ..factories import SimulationFactory, SimulationProjetFactory
 
 pytestmark = pytest.mark.django_db
@@ -286,10 +286,10 @@ class TestSimulationDownloadedAt:
         perimetre = simulation.enveloppe.perimetre
         user = CollegueFactory(perimetre=perimetre)
         req = RequestFactory(user=user)
-        view = FilteredProjetsExportView()
-        kwargs = {"slug": simulation.slug, "type": "csv"}
-        url = reverse("simulation:simulation-projets-export", kwargs=kwargs)
-        request = req.get(url)
+        view = SimulationDetailView()
+        kwargs = {"slug": simulation.slug}
+        url = reverse("simulation:simulation-detail", kwargs=kwargs)
+        request = req.get(url, data={"export": "csv"})
         request.resolver_match = resolve(url)
         view.request = request
         view.kwargs = kwargs
@@ -311,10 +311,10 @@ class TestSimulationDownloadedAt:
         perimetre = simulation.enveloppe.perimetre
         user = CollegueFactory(perimetre=perimetre)
         req = RequestFactory(user=user)
-        view = FilteredProjetsExportView()
-        kwargs = {"slug": simulation.slug, "type": "csv"}
-        url = reverse("simulation:simulation-projets-export", kwargs=kwargs)
-        request = req.get(url)
+        view = SimulationDetailView()
+        kwargs = {"slug": simulation.slug}
+        url = reverse("simulation:simulation-detail", kwargs=kwargs)
+        request = req.get(url, data={"export": "csv"})
         request.resolver_match = resolve(url)
         view.request = request
         view.kwargs = kwargs

@@ -1,8 +1,8 @@
 {% load gsl_filters simulation_filters bulk_action_tags %}
 
-{% with actions=simu|bulk_actions:"simulation" %}
-    {% for dotation in row.dotations %}
-        {% if forloop.first %}
+{% for dotation, cells in row.lines %}
+    {% if forloop.first %}
+        {% with simu=dotation.simulation_projet actions=dotation.simulation_projet|bulk_actions:"simulation" %}
             <tr id="simulation-{{ simu.pk }}"
                 {% if hx_swap_oob %}hx-swap-oob="true"{% endif %}
                 {% if not forloop.last %}class="gsl-projet-table__row--continued"{% endif %}>
@@ -17,15 +17,15 @@
                                    data-bulk-selection-target="rowCheckbox"
                                    data-action="change->bulk-selection#refresh">
                             <label class="fr-label" for="bulk-status-checkbox-{{ simu.pk }}">
-                                <span class="fr-sr-only">Sélectionner le projet N°{{ projet.dossier_ds.ds_number }}</span>
+                                <span class="fr-sr-only">Sélectionner le projet N°{{ row.projet.dossier_ds.ds_number }}</span>
                             </label>
                         </div>
                     {% endif %}
                 </td>
-        {% else %}
-            <tr class="gsl-projet-table__row--other-dotation {% if not forloop.last %}gsl-projet-table__row--continued{% endif %}">
-        {% endif %}
-            {% include "gsl_core/table_cells/_row_cells.html" %}
-        </tr>
-    {% endfor %}
-{% endwith %}
+        {% endwith %}
+    {% else %}
+        <tr class="gsl-projet-table__row--other-dotation {% if not forloop.last %}gsl-projet-table__row--continued{% endif %}">
+    {% endif %}
+    {% include "gsl_core/table_cells/_row_cells.html" %}
+    </tr>
+{% endfor %}

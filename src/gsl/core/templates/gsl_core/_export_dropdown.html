@@ -1,0 +1,20 @@
+<div class="gsl-dropdown">
+    <button type="button"
+            class="fr-btn fr-btn--secondary"
+            aria-haspopup="menu"
+            aria-expanded="false">
+        Exporter le tableau
+        <span class="fr-icon-arrow-down-s-line fr-btn--icon-right"
+              aria-hidden="true"></span>
+    </button>
+    <div class="gsl-dropdown-content fr-p-0 export-btn-container" role="menu">
+        {% for export_type in export_types %}
+            <a class="fr-btn fr-btn--secondary export-btn"
+               href="{% querystring export=export_type %}"
+               role="menuitem">
+                format .{{ export_type }} <span class="fr-icon-download-line fr-icon--sm fr-btn--icon-right"
+       aria-hidden="true"></span>
+            </a>
+        {% endfor %}
+    </div>
+</div>

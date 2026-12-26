@@ -1,14 +1,14 @@
 {% load gsl_filters %}
 {% with comment_number=column.key|last %}
-    {% if simu.enveloppe_projet.is_notified or simu.status == "cancelled" or simu.status == "dismissed" %}
+    {% if dotation.enveloppe_projet.is_notified or dotation.simulation_projet.status == "cancelled" or dotation.simulation_projet.status == "dismissed" %}
         <span class="max-3-lines" title="{{ cell.html }}">{{ cell.html|linebreaksbr }}</span>
     {% else %}
         <span class="max-3-lines" title="{{ cell.html }}">{{ cell.html|linebreaksbr }}</span>
         <button type="button"
                 class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-edit-line gsl-cell-edit-btn"
                 aria-expanded="false"
-                aria-controls="edit-comment-{{ comment_number }}-{{ simu.pk }}"
-                hx-get="{% url 'simulation:edit-comment' simu.pk comment_number %}{% querystring %}"
+                aria-controls="edit-comment-{{ comment_number }}-{{ dotation.simulation_projet.pk }}"
+                hx-get="{% url 'simulation:edit-comment' dotation.simulation_projet.pk comment_number %}{% querystring %}"
                 hx-target="closest td"
                 hx-swap="beforeend"
                 aria-label="Modifier le commentaire {{ comment_number }}"></button>

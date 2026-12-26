@@ -65,27 +65,15 @@ def test_simulation_list_only_shows_the_campagne_of_the_url(
     assert list(response.context["object_list"]) == [simulation]
 
 
-@pytest.mark.parametrize(
-    "route",
-    (
-        "simulation:simulation-detail",
-        "simulation:simulation-projets-export",
-    ),
-)
+@pytest.mark.parametrize("query_params", ({}, {"export": "xls"}))
 @pytest.mark.django_db
 def test_simulation_detail_url_with_not_authorized_user(
-    client_with_user_logged, enveloppe_departemental, route
+    client_with_user_logged, enveloppe_departemental, query_params
 ):
     SimulationFactory(slug="test-slug", enveloppe=enveloppe_departemental)
 
-    kwargs = (
-        {"slug": "test-slug"}
-        if route == "simulation:simulation-detail"
-        else {"slug": "test-slug", "type": "xls"}
-    )
-
-    url = reverse(route, kwargs=kwargs)
-    response = client_with_user_logged.get(url)
+    url = reverse("simulation:simulation-detail", kwargs={"slug": "test-slug"})
+    response = client_with_user_logged.get(url, query_params)
     assert response.status_code == 404
 
 
@@ -119,11 +107,8 @@ def test_simulation_export_url_for_user_with_correct_perimetre(
 ):
     SimulationFactory(title="Test slug", enveloppe=enveloppe_departemental)
 
-    url = reverse(
-        "simulation:simulation-projets-export",
-        kwargs={"slug": "test-slug", "type": export_type},
-    )
-    response = client_with_same_departement_perimetre.get(url)
+    url = reverse("simulation:simulation-detail", kwargs={"slug": "test-slug"})
+    response = client_with_same_departement_perimetre.get(url, {"export": export_type})
     assert response.status_code == response_code
 
 

@@ -1,4 +1,4 @@
-{% for dotation in row.dotations %}
+{% for dotation, cells in row.lines %}
     <tr {% if not forloop.last %}class="gsl-projet-table__row--continued"{% endif %}>
         {% include "gsl_core/table_cells/_row_cells.html" %}
     </tr>
