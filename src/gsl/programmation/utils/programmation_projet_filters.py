@@ -22,7 +22,6 @@ from gsl.projet.constants import ProjetStatus
 from gsl.projet.models import EnveloppeProjet
 from gsl.projet.utils.django_filters_custom_widget import (
     CustomCheckboxSelectMultiple,
-    CustomSelectWidget,
     DsfrRangeWidget,
 )
 from gsl.projet.utils.projet_filters import (
@@ -30,23 +29,6 @@ from gsl.projet.utils.projet_filters import (
     ProjetOrderingFilter,
     make_filter_search,
 )
-
-PROGRAMMATION_ORDERING_MAP = {
-    "projet__dossier_ds__finance_cout_total": "cout",
-    "projet__dossier_ds__ds_demandeur__raison_sociale": "demandeur",
-    "montant": "montant_retenu",
-    "projet__dossier_ds__ds_number": "numero_dn",
-    "projet__dossier_ds__porteur_de_projet_arrondissement__name": "arrondissement",
-    "projet__dossier_ds__porteur_de_projet_nom": "nom_demandeur",
-    "projet__dossier_ds__demande_montant": "montant_sollicite",
-    "projet__dossier_ds__date_debut": "date_debut",
-    "projet__dossier_ds__date_achevement": "date_fin",
-    "projet__dossier_ds__porteur_de_projet_epci": "epci",
-    "projet__dossier_ds__demande_priorite_dsil_detr": "priorite",
-    "assiette": "assiette",
-    "prog_taux": "taux",
-    "_notification_status": "notification",
-}
 
 
 class ProgrammationFilters(CommonFiltersFields):
@@ -86,9 +68,13 @@ class ProgrammationFilters(CommonFiltersFields):
     )
 
     order = ProjetOrderingFilter(
-        fields=PROGRAMMATION_ORDERING_MAP,
-        empty_label="Tri",
-        widget=CustomSelectWidget,
+        dossier_field_prefix,
+        fields={
+            "montant": "montant_retenu",
+            "assiette": "assiette",
+            "prog_taux": "taux",
+            "_notification_status": "notification",
+        },
     )
 
     class Meta:

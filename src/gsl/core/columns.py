@@ -83,9 +83,6 @@ class Column:
     aggregate_id: Optional[str] = None
     header_help_text: Optional[str] = None
 
-    # Name of the `?order=` GET param (e.g., "date", "cout")
-    sort_param: Optional[str] = None
-
     @property
     def root(self) -> str:
         return self.path.split(".", 1)[0]

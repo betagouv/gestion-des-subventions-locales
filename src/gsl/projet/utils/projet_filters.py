@@ -57,7 +57,34 @@ class LabelFromInstanceFilter(ModelMultipleChoiceFilter):
     field_class = LabelFromInstanceField
 
 
+# Sort fields on the dossier relative to Projet, with their `?order=` column key
+DOSSIER_ORDERING = {
+    "dossier_ds__ds_date_depot": "date_depot",
+    "dossier_ds__finance_cout_total": "cout_total",
+    "dossier_ds__ds_demandeur__raison_sociale": "demandeur",
+    "dossier_ds__ds_number": "numero_dn",
+    "dossier_ds__porteur_de_projet_arrondissement__name": "arrondissement",
+    "dossier_ds__porteur_de_projet_nom": "nom_demandeur",
+    "dossier_ds__demande_montant": "montant_sollicite",
+    "dossier_ds__date_debut": "date_debut_projet",
+    "dossier_ds__date_achevement": "date_achevement",
+    "dossier_ds__porteur_de_projet_epci": "epci",
+    "dossier_ds__demande_priorite_dsil_detr": "priority",
+}
+
+
 class ProjetOrderingFilter(OrderingFilter):
+    """Sorts on the dossier fields reached through `dossier_field_prefix`,
+    plus the given `fields`."""
+
+    def __init__(self, dossier_field_prefix="", fields=None, **kwargs):
+        dossier_fields = {
+            dossier_field_prefix + field: key for field, key in DOSSIER_ORDERING.items()
+        }
+        kwargs.setdefault("empty_label", "Tri")
+        kwargs.setdefault("widget", CustomSelectWidget)
+        super().__init__(fields={**dossier_fields, **(fields or {})}, **kwargs)
+
     def build_choices(self, fields, labels):
         return [
             (
@@ -67,7 +94,7 @@ class ProjetOrderingFilter(OrderingFilter):
                         (f"-{param}", "La plus récente"),
                         (param, "La plus ancienne"),
                     )
-                    if param in {"date", "date_debut", "date_fin"}
+                    if param in {"date_depot", "date_debut_projet", "date_achevement"}
                     else (
                         (param, "Croissant"),
                         (f"-{param}", "Décroissant"),
@@ -97,20 +124,6 @@ DOTATION_FILTER_CHOICES = (
         f"{Dotation.DETR} et {Dotation.DSIL}",
     ),
 )
-
-ORDERING_MAP = {
-    "dossier_ds__ds_date_depot": "date",
-    "dossier_ds__finance_cout_total": "cout",
-    "dossier_ds__ds_demandeur__raison_sociale": "demandeur",
-    "dossier_ds__ds_number": "numero_dn",
-    "dossier_ds__porteur_de_projet_arrondissement__name": "arrondissement",
-    "dossier_ds__porteur_de_projet_nom": "nom_demandeur",
-    "dossier_ds__demande_montant": "montant_sollicite",
-    "dossier_ds__date_debut": "date_debut",
-    "dossier_ds__date_achevement": "date_fin",
-    "dossier_ds__porteur_de_projet_epci": "epci",
-    "dossier_ds__demande_priorite_dsil_detr": "priorite",
-}
 
 
 def filter_dotation(queryset, _name, values):
@@ -482,11 +495,7 @@ class ProjetFilters(CommonFiltersFields):
         widget=CustomCheckboxSelectMultiple(placeholder="Tous"),
     )
 
-    order = ProjetOrderingFilter(
-        fields=ORDERING_MAP,
-        empty_label="Tri",
-        widget=CustomSelectWidget,
-    )
+    order = ProjetOrderingFilter()
 
     dotation = MultipleChoiceFilter(
         label="Dotation",

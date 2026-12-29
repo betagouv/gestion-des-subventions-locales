@@ -38,7 +38,7 @@ SIMULATION_TABLE_COLUMNS = (
     projet_columns.SeuilCommissionDetr(),
     dotation_columns.AvisCommissionDetr(),
     simulation_columns.StatutSimulation(),
-    simulation_columns.Notification(),
+    dotation_columns.Notification(),
 )
 
 

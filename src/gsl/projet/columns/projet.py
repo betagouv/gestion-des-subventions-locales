@@ -37,7 +37,6 @@ class NumeroDn(Column):
         new_tab=True, nowrap=True, title="Voir le dossier sur Démarche Numérique"
     )
     sticky = StickyPosition.LEFT_3
-    sort_param = "numero_dn"
 
     def link_url(self, projet):
         return projet.dossier_ds.url_on_ds
@@ -48,7 +47,6 @@ class Demandeur(Column):
     label = "Demandeur"
     max_3_lines = True
     path = "projet.dossier_ds.ds_demandeur.raison_sociale"
-    sort_param = "demandeur"
 
     def value(self, projet):
         return format_demandeur_nom(super().value(projet))
@@ -59,7 +57,6 @@ class DateDepot(DateColumn):
     label = "Date de dépôt"
     sticky = StickyPosition.LEFT_1
     path = "projet.dossier_ds.ds_date_depot"
-    sort_param = "date"
 
 
 class DotationsSollicitees(Column):
@@ -77,7 +74,6 @@ class DateDebutProjet(DateColumn):
     label = "Date de commencement de l'opération"
     path = "projet.dossier_ds.date_debut"
     displayed_by_default = False
-    sort_param = "date_debut"
 
 
 class DateFinProjet(DateColumn):
@@ -85,7 +81,6 @@ class DateFinProjet(DateColumn):
     label = "Date prévisionnelle d'achèvement de l'opération"
     path = "projet.dossier_ds.date_achevement"
     displayed_by_default = False
-    sort_param = "date_fin"
 
 
 class Arrondissement(DashIfEmptyMixin, Column):
@@ -94,7 +89,6 @@ class Arrondissement(DashIfEmptyMixin, Column):
     displayed_by_default = False
     text_align = TextAlign.CENTER
     path = "projet.dossier_ds.porteur_de_projet_arrondissement.name"
-    sort_param = "arrondissement"
 
     def value(self, projet):
         if projet.dossier_ds.porteur_de_projet_arrondissement is None:
@@ -108,7 +102,6 @@ class Epci(Column):
     path = "projet.dossier_ds.porteur_de_projet_epci"
     displayed_by_default = False
     width = ColumnWidth.MIN_140
-    sort_param = "epci"
 
     def to_html(self, value):
         if not value:
@@ -131,7 +124,6 @@ class NomDemandeur(Column):
     path = "projet.dossier_ds.porteur_fullname"
     displayed_by_default = False
     text_align = TextAlign.CENTER
-    sort_param = "nom_demandeur"
 
 
 class BudgetVertDemandeur(YesNoColumn):
@@ -183,7 +175,6 @@ class CoutTotal(MoneyColumn):
     path = "projet.dossier_ds.finance_cout_total"
     decimals = 2
     aggregate_key = "total_cost"
-    sort_param = "cout"
 
 
 class MontantSollicite(MoneyColumn):
@@ -192,7 +183,6 @@ class MontantSollicite(MoneyColumn):
     path = "projet.dossier_ds.demande_montant"
     decimals = 2
     aggregate_key = "total_amount_asked"
-    sort_param = "montant_sollicite"
 
 
 class CompletedDossier(YesNoColumn):
@@ -220,7 +210,6 @@ class Priority(DashIfEmptyMixin, Column):
     displayed_by_default = False
     text_align = TextAlign.CENTER
     path = "projet.dossier_ds.demande_priorite_dsil_detr"
-    sort_param = "priorite"
 
 
 class Comment1(LongTextColumn):

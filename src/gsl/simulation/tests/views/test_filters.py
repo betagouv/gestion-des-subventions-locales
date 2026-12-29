@@ -270,7 +270,7 @@ def test_view_with_filters(req, simulation, create_simulation_projets):
 
 def test_view_with_order(req, simulation, create_simulation_projets):
     filter_params = {
-        "order": "-montant_previsionnel",
+        "order": "-montant_retenu",
     }
     simulation_projets = _get_filtered_simulation_projets(
         req, simulation, filter_params

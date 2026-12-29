@@ -15,7 +15,6 @@ from dn.sync.models import (
 from gsl.core.models import Perimetre
 from gsl.projet.utils.django_filters_custom_widget import (
     CustomCheckboxSelectMultiple,
-    CustomSelectWidget,
     DsfrRangeWidget,
 )
 from gsl.projet.utils.projet_filters import (
@@ -123,24 +122,6 @@ class SimulationProjetFilters(CommonFiltersFields):
             if epci
         )
 
-    SIMULATION_ORDERING_MAP = {
-        "enveloppe_projet__projet__dossier_ds__ds_date_depot": "date",
-        "enveloppe_projet__projet__dossier_ds__finance_cout_total": "cout",
-        "enveloppe_projet__projet__dossier_ds__ds_demandeur__raison_sociale": "demandeur",
-        "enveloppe_projet__projet__dossier_ds__ds_number": "numero_dn",
-        "enveloppe_projet__projet__dossier_ds__porteur_de_projet_arrondissement__name": "arrondissement",
-        "enveloppe_projet__projet__dossier_ds__porteur_de_projet_nom": "nom_demandeur",
-        "enveloppe_projet__projet__dossier_ds__demande_montant": "montant_sollicite",
-        "enveloppe_projet__projet__dossier_ds__date_debut": "date_debut",
-        "enveloppe_projet__projet__dossier_ds__date_achevement": "date_fin",
-        "enveloppe_projet__projet__dossier_ds__porteur_de_projet_epci": "epci",
-        "enveloppe_projet__projet__dossier_ds__demande_priorite_dsil_detr": "priorite",
-        "montant": "montant_previsionnel",
-        "enveloppe_projet__assiette": "assiette",
-        "_taux": "taux",
-        "_notification_status": "notification",
-    }
-
     ordered_status = (
         SimulationProjet.STATUS_PROCESSING,
         SimulationProjet.STATUS_PROVISIONALLY_ACCEPTED,
@@ -165,9 +146,13 @@ class SimulationProjetFilters(CommonFiltersFields):
     )
 
     order = ProjetOrderingFilter(
-        fields=SIMULATION_ORDERING_MAP,
-        empty_label="Tri",
-        widget=CustomSelectWidget,
+        dossier_field_prefix,
+        fields={
+            "montant": "montant_retenu",
+            "enveloppe_projet__assiette": "assiette",
+            "_taux": "taux",
+            "_notification_status": "notification",
+        },
     )
 
     filter_search = staticmethod(

@@ -1,33 +1,30 @@
 {% load gsl_filters dsfr_tags %}
 
-{% if column.sort_param %}
+{% with column=header.column %}
+    {% if header.orderable %}
+        <a href="{% querystring order=header.next_order %}"
+           title="Trier par {{ column.label }}">
+            {{ column.label }}
+            {% if header.aria_sort == "ascending" %}
+                <span class="fr-sr-only">(ascendant)</span>
+            {% elif header.aria_sort == "descending" %}
+                <span class="fr-sr-only">(descendant)</span>
+            {% endif %}
+            <i class="fr-icon--sm {% if header.aria_sort == 'ascending' %}fr-icon-arrow-up-s-fill{% elif header.aria_sort == 'descending' %}fr-icon-arrow-down-s-fill{% else %}fr-icon-arrow-up-down-line{% endif %}"
+               aria-hidden="true"></i>
+        </a>
+    {% else %}
+        {{ column.label }}
+    {% endif %}
 
-    {% with column|sort_url_param:current_order as next_order %}
-        {% with column|aria_sort:current_order as sort_state %}
-            <a href="{% querystring order=next_order %}"
-               title="Trier par {{ column.label }}">
-                {{ column.label }}
-                {% if sort_state == "ascending" %}
-                    <span class="fr-sr-only">(ascendant)</span>
-                {% elif sort_state == "descending" %}
-                    <span class="fr-sr-only">(descendant)</span>
-                {% endif %}
-                <i class="fr-icon--sm {% if sort_state == 'ascending' %}fr-icon-arrow-up-s-fill{% elif sort_state == 'descending' %}fr-icon-arrow-down-s-fill{% else %}fr-icon-arrow-up-down-line{% endif %}"
-                   aria-hidden="true"></i>
-            </a>
-        {% endwith %}
-    {% endwith %}
-{% else %}
-    {{ column.label }}
-{% endif %}
+    {% if column.aggregate_key and aggregates %}
+        <br>
+        <span class="gsl-money gsl-projet-table__total gsl-projet-table__total--{{ column.aggregate_key }}"
+              {% if column.aggregate_id %}id="{{ column.aggregate_id }}"{% endif %}>{{ aggregates|lookup:column.aggregate_key|euro:0 }}</span>
+    {% endif %}
 
-{% if column.aggregate_key and aggregates %}
-    <br>
-    <span class="gsl-money gsl-projet-table__total gsl-projet-table__total--{{ column.aggregate_key }}"
-          {% if column.aggregate_id %}id="{{ column.aggregate_id }}"{% endif %}>{{ aggregates|lookup:column.aggregate_key|euro:0 }}</span>
-{% endif %}
-
-{% if column.header_help_text %}
-    <br>
-    {% dsfr_tooltip content=column.header_help_text is_clickable=True %}
-{% endif %}
+    {% if column.header_help_text %}
+        <br>
+        {% dsfr_tooltip content=column.header_help_text is_clickable=True %}
+    {% endif %}
+{% endwith %}

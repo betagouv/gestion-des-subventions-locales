@@ -81,10 +81,13 @@ def view() -> ProjetListView:
 @pytest.mark.parametrize(
     "tri_param,expected_ordering",
     [
-        ("-date", (F("dossier_ds__ds_date_depot").desc(nulls_last=True),)),
-        ("date", (F("dossier_ds__ds_date_depot").asc(nulls_last=True),)),
-        ("-cout", (F("dossier_ds__finance_cout_total").desc(nulls_last=True),)),
-        ("cout", (F("dossier_ds__finance_cout_total").asc(nulls_last=True),)),
+        ("-date_depot", (F("dossier_ds__ds_date_depot").desc(nulls_last=True),)),
+        ("date_depot", (F("dossier_ds__ds_date_depot").asc(nulls_last=True),)),
+        (
+            "-cout_total",
+            (F("dossier_ds__finance_cout_total").desc(nulls_last=True),),
+        ),
+        ("cout_total", (F("dossier_ds__finance_cout_total").asc(nulls_last=True),)),
         (
             "-demandeur",
             (F("dossier_ds__ds_demandeur__raison_sociale").desc(nulls_last=True),),
@@ -133,10 +136,10 @@ def projets() -> list[Projet]:
 @pytest.mark.parametrize(
     "tri_param,expected_ordering",
     [
-        ("-date", "1-0"),
-        ("date", "0-1"),
-        ("-cout", "1-0"),
-        ("cout", "0-1"),
+        ("-date_depot", "1-0"),
+        ("date_depot", "0-1"),
+        ("-cout_total", "1-0"),
+        ("cout_total", "0-1"),
         ("-demandeur", "1-0"),
         ("demandeur", "0-1"),
         ("", "1-0"),

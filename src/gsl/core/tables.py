@@ -10,6 +10,30 @@ OTHER_DOTATION_LABEL = "Autre dotation"
 
 
 @dataclass(frozen=True)
+class Header:
+    column: Column
+    orderable: bool
+    current_order: str
+
+    @property
+    def aria_sort(self):
+        if self.current_order == self.column.key:
+            return "ascending"
+        if self.current_order == f"-{self.column.key}":
+            return "descending"
+        return "none"
+
+    @property
+    def next_order(self):
+        """The `order` param value next in the asc -> desc -> none cycle."""
+        if self.current_order == self.column.key:
+            return f"-{self.column.key}"
+        if self.current_order == f"-{self.column.key}":
+            return ""
+        return self.column.key
+
+
+@dataclass(frozen=True)
 class Cell:
     column: Column
     value: Any

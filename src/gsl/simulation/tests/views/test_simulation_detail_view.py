@@ -549,14 +549,14 @@ class TestFilterPersistence:
             kwargs={"slug": simulation.slug},
         )
 
-        client_logged_in.get(url, {"order": "-montant_previsionnel"})
+        client_logged_in.get(url, {"order": "-montant_retenu"})
 
         simulation.refresh_from_db()
-        assert simulation.filters == {"order": ["-montant_previsionnel"]}
+        assert simulation.filters == {"order": ["-montant_retenu"]}
 
     def test_order_restored_from_simulation(self, client_logged_in, detr_envelope):
         simulation = SimulationFactory(
-            enveloppe=detr_envelope, filters={"order": ["-cout"]}
+            enveloppe=detr_envelope, filters={"order": ["-cout_total"]}
         )
         SimulationProjetFactory(
             simulation=simulation,
@@ -569,7 +569,7 @@ class TestFilterPersistence:
 
         response = client_logged_in.get(url)
         assert response.status_code == 302
-        assert "order=-cout" in response.url
+        assert "order=-cout_total" in response.url
 
     def test_filters_and_order_saved_together(self, client_logged_in, detr_envelope):
         simulation = SimulationFactory(enveloppe=detr_envelope)
@@ -582,17 +582,17 @@ class TestFilterPersistence:
             kwargs={"slug": simulation.slug},
         )
 
-        client_logged_in.get(url, {"status": "draft", "order": "cout"})
+        client_logged_in.get(url, {"status": "draft", "order": "cout_total"})
 
         simulation.refresh_from_db()
         assert simulation.filters == {
             "status": ["draft"],
-            "order": ["cout"],
+            "order": ["cout_total"],
         }
 
     def test_reset_clears_order_too(self, client_logged_in, detr_envelope):
         simulation = SimulationFactory(
-            enveloppe=detr_envelope, filters={"order": ["-cout"]}
+            enveloppe=detr_envelope, filters={"order": ["-cout_total"]}
         )
         SimulationProjetFactory(
             simulation=simulation,
