@@ -85,7 +85,7 @@ def test_active_filters_render_dismissible_tags(client, perimetre):
             "search": "foo",
             "montant_demande_min": "1000",
             "montant_demande_max": "5000",
-            "order": "cout",
+            "order": "cout_total",
         },
     )
     assert response.status_code == 200
@@ -102,13 +102,13 @@ def test_active_filters_render_dismissible_tags(client, perimetre):
     search_href = search_tag["href"]
     assert "search=foo" not in search_href
     assert "montant_demande_min=1000" in search_href
-    assert "order=cout" in search_href
+    assert "order=cout_total" in search_href
 
     montant_href = montant_tag["href"]
     assert "montant_demande_min" not in montant_href
     assert "montant_demande_max" not in montant_href
     assert "search=foo" in montant_href
-    assert "order=cout" in montant_href
+    assert "order=cout_total" in montant_href
 
     order_href = order_tag["href"]
     assert "order=" not in order_href
@@ -224,7 +224,7 @@ def test_simulation_dismissing_last_tag_resets_saved_filters(client, perimetre):
 def test_dismissing_tag_drops_page_and_empty_values(client, perimetre):
     response = client.get(
         reverse("projet:list", kwargs={"campagne": default_campagne()}),
-        data={"search": "foo", "porteur": "", "order": "cout", "page": "1"},
+        data={"search": "foo", "porteur": "", "order": "cout_total", "page": "1"},
     )
     tag = _tag_with(_soup(response), "Recherche « foo »")
-    assert tag["href"] == "?order=cout"
+    assert tag["href"] == "?order=cout_total"

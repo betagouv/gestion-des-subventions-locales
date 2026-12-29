@@ -118,7 +118,6 @@ class ProgrammationListView(TableMixin, FilterSkiplinksMixin, FilterView, ListVi
                 "enveloppes": [enveloppe] if enveloppe else [],
                 "dotation": self.dotation,
                 "title": title,
-                "current_order": self.request.GET.get("order", ""),
             }
         )
 

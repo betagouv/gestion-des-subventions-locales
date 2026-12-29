@@ -47,10 +47,10 @@
                                             </label>
                                         </div>
                                     </th>
-                                    {% for column in columns %}
+                                    {% for header in headers %}
                                         <th scope="col"
-                                            class="{{ column.th_classes }}"
-                                            {% if column.sort_param %}aria-sort="{{ column|aria_sort:current_order }}"{% endif %}>
+                                            class="{{ header.column.th_classes }}"
+                                            {% if header.orderable %}aria-sort="{{ header.aria_sort }}"{% endif %}>
                                             {% include "gsl_core/table_cells/_default_header.html" %}
                                         </th>
                                     {% endfor %}

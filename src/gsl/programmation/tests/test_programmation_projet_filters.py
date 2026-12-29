@@ -413,12 +413,16 @@ class TestProgrammationFilters:
         assert result.index(prog_z) < result.index(prog_a)
 
         # Test tri par cout croissant
-        filterset = ProgrammationFilters(data={"order": "cout"}, request=mock_request)
+        filterset = ProgrammationFilters(
+            data={"order": "cout_total"}, request=mock_request
+        )
         result = list(filterset.qs)
         assert result.index(prog_a) < result.index(prog_z)
 
         # Test tri par cout décroissant
-        filterset = ProgrammationFilters(data={"order": "-cout"}, request=mock_request)
+        filterset = ProgrammationFilters(
+            data={"order": "-cout_total"}, request=mock_request
+        )
         result = list(filterset.qs)
         assert result.index(prog_z) < result.index(prog_a)
 
@@ -590,7 +594,7 @@ class TestProgrammationFilters:
 
         # date_debut is a date field, ascending means earliest first
         filterset = ProgrammationFilters(
-            data={"order": "date_debut"}, request=mock_request
+            data={"order": "date_debut_projet"}, request=mock_request
         )
         result = list(filterset.qs)
         assert result.index(prog_a) < result.index(prog_z)

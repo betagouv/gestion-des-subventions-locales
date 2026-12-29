@@ -24,7 +24,6 @@ class MontantSimule(MoneyColumn):
     edit_template_name = "gsl_simulation/table_cells/montant_retenu.html"
     aggregate_key = "total_amount_granted"
     aggregate_id = "total-amount-granted"
-    sort_param = "montant_previsionnel"
 
 
 class TauxSimule(PercentColumn):
@@ -33,7 +32,6 @@ class TauxSimule(PercentColumn):
     path = "simulation_projet.taux"
     edit_template_name = "gsl_simulation/table_cells/taux.html"
     header_help_text = "Le taux de subvention est calculé en fonction de l'assiette si elle est renseignée, sinon il est calculé en fonction du coût total du projet."
-    sort_param = "taux"
 
 
 class StatutSimulation(Column):
@@ -55,10 +53,6 @@ class StatutSimulation(Column):
             '<div class="gsl-projet-table__status">{}</div>',
             dotation_columns.wrap_emoji(value),
         )
-
-
-class Notification(dotation_columns.Notification):
-    sort_param = "notification"
 
 
 class Comment1(projet_columns.Comment1):

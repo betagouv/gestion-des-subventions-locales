@@ -4,6 +4,8 @@ from django.http import HttpResponse, HttpResponseBadRequest
 from django.utils.http import url_has_allowed_host_and_scheme
 from django_htmx.http import trigger_client_event
 
+from gsl.core.tables import Header
+
 EXPORT_CONTENT_TYPES = {
     "xls": "application/vnd.ms-excel",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -31,6 +33,13 @@ class TableMixin:
         context["columns"] = table.columns
         context["rows"] = table.rows(context["object_list"])
         context["export_types"] = list(EXPORT_CONTENT_TYPES)
+        current_order = self.request.GET.get("order", "")
+        orderable_keys = self.filterset.filters["order"].param_map
+        context["current_order"] = current_order
+        context["headers"] = [
+            Header(column, column.key in orderable_keys, current_order)
+            for column in table.columns
+        ]
         return context
 
     def get(self, request, *args, **kwargs):

@@ -2,7 +2,6 @@ from gsl.core.tables import Row, RowDotation, Table
 from gsl.programmation import columns as programmation_columns
 from gsl.projet.columns import dotation as dotation_columns
 from gsl.projet.columns import projet as projet_columns
-from gsl.simulation import columns as simulation_columns
 
 PROGRAMMATION_TABLE_COLUMNS = (
     projet_columns.Intitule(),
@@ -37,7 +36,7 @@ PROGRAMMATION_TABLE_COLUMNS = (
     projet_columns.AnnotationsChampLibre2(),
     projet_columns.AnnotationsChampLibre3(),
     dotation_columns.Statut(),
-    simulation_columns.Notification(),
+    dotation_columns.Notification(),
 )
 
 

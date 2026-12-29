@@ -57,9 +57,7 @@ from .forms import (
 )
 from .models import EnveloppeProjet, Projet, ProjetNote
 from .tables import PROJET_TABLE_COLUMNS, ProjetTable
-from .utils.django_filters_custom_widget import CustomSelectWidget
 from .utils.projet_filters import (
-    ORDERING_MAP,
     ProjetFilters,
     ProjetOrderingFilter,
 )
@@ -499,17 +497,12 @@ class ProjetListViewFilters(ProjetFilters):
             .order_by("id")
         )
 
-    PROJET_LIST_ORDERING_MAP = {
-        **ORDERING_MAP,
-        "montant_retenu_total": "montant_retenu",
-        "assiette_max": "assiette",
-        "taux_max": "taux",
-    }
-
     order = ProjetOrderingFilter(
-        fields=PROJET_LIST_ORDERING_MAP,
-        empty_label="Tri",
-        widget=CustomSelectWidget,
+        fields={
+            "montant_retenu_total": "montant_retenu",
+            "assiette_max": "assiette",
+            "taux_max": "taux",
+        },
     )
 
     @property
@@ -601,7 +594,6 @@ class ProjetListView(TableMixin, FilterSkiplinksMixin, FilterView, ListView):
             get_campagne()
         ).all()
         context["enveloppes_with_children"] = True
-        context["current_order"] = self.request.GET.get("order", "")
         context["missing_annotations_count"] = (
             Projet.objects.active()
             .for_user(self.request.user)

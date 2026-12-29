@@ -156,7 +156,6 @@ class SimulationDetailView(
                 "enveloppe": simulation.enveloppe,
                 "enveloppes": [simulation.enveloppe],
                 "dotations": Dotation.values,
-                "current_order": self.request.GET.get("order", ""),
                 "aggregates": aggregates,
                 "matomo_category_simulation": MATOMO_CATEGORY_SIMULATION,
                 "matomo_action_export": MATOMO_ACTION_EXPORT,

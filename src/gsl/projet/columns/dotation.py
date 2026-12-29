@@ -36,7 +36,6 @@ class Assiette(MoneyColumn):
     label = "Assiette\u202f(€)"
     path = "enveloppe_projet.assiette"
     decimals = 2
-    sort_param = "assiette"
 
 
 class MontantRetenu(MoneyColumn):
@@ -45,7 +44,6 @@ class MontantRetenu(MoneyColumn):
     path = "enveloppe_projet.montant_retenu"
     decimals = 2
     aggregate_key = "total_amount_granted"
-    sort_param = "montant_retenu"
 
     def to_html(self, value):
         if value is None:
@@ -62,7 +60,6 @@ class Taux(PercentColumn):
     path = "enveloppe_projet.taux_retenu"
     header_help_text = "Le taux de subvention est calculé en fonction de l'assiette (ou du coût total du projet si l'assiette n'est pas renseignée) et du montant retenu."
     width = ColumnWidth.MIN_105
-    sort_param = "taux"
 
 
 class Categorie(Column):
