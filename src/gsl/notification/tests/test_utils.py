@@ -74,7 +74,7 @@ def enveloppe_projet():
         montant=2_000.50,
         assiette=20_000,
         ej="2105006797",
-        enveloppe__annee=2026,
+        annee=2026,
     )
 
 

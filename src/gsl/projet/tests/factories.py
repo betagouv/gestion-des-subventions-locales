@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from random import randint
 
@@ -52,9 +53,9 @@ def _default_enveloppe(obj):
     `contains_or_equal` whatever level that perimetre sits at."""
     perimetre = obj.projet.dossier_ds.perimetre
     if obj.dotation == Dotation.DETR:
-        enveloppe = DetrEnveloppeFactory(perimetre=perimetre)
+        enveloppe = DetrEnveloppeFactory(perimetre=perimetre, annee=obj.annee)
     else:
-        enveloppe = DsilEnveloppeFactory(perimetre=perimetre)
+        enveloppe = DsilEnveloppeFactory(perimetre=perimetre, annee=obj.annee)
     return enveloppe.delegation_root
 
 
@@ -72,6 +73,7 @@ class EnveloppeProjetFactory(factory.django.DjangoModelFactory):
 
     class Params:
         dotation = factory.fuzzy.FuzzyChoice(Dotation.values)
+        annee = factory.LazyFunction(lambda: date.today().year)
 
     projet = factory.SubFactory(ProjetFactory)
     status = factory.fuzzy.FuzzyChoice(ProjetStatus.values)
