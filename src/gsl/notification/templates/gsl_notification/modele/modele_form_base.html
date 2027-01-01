@@ -49,6 +49,17 @@
                                 Étape précédente
                             </button>
                         {% endif %}
+                        {% if wizard.steps.current != "0" %}
+                            <button name="preview"
+                                    value="1"
+                                    class="fr-btn fr-btn--secondary fr-btn--icon-left fr-icon-eye-line"
+                                    type="submit"
+                                    formtarget="_blank"
+                                    formnovalidate
+                                    title="Prévisualiser le modèle avec des données fictives - nouvelle fenêtre">
+                                Prévisualiser
+                            </button>
+                        {% endif %}
                         <button class="fr-btn fr-btn--icon-right fr-icon-arrow-right-s-line"
                                 type="submit">
                             {% block submit_button_text %}

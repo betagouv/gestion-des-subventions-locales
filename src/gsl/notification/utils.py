@@ -1,5 +1,6 @@
 import base64
 import io
+import mimetypes
 import os
 import re
 import unicodedata
@@ -597,17 +598,43 @@ def generate_pdf_pass2(document: GeneratedDocument, page_count: int) -> bytes:
 
 
 def _render_document_as_pdf(document: GeneratedDocument, qr_css_rules) -> bytes:
-    content = fix_empty_paragraphs_for_weasyprint(document.content)
+    return render_pdf(
+        doc_title=document.verbose_name,
+        logo=get_logo_base64(document.modele.logo.url),
+        alt_logo=document.modele.logo_alt_text,
+        top_right_text=document.modele.top_right_text,
+        content=document.content,
+        qr_css_rules=qr_css_rules,
+    )
+
+
+def render_pdf(
+    *,
+    doc_title: str,
+    logo: str | None,
+    alt_logo: str,
+    top_right_text: str,
+    content: str,
+    qr_css_rules: str = "",
+    watermark: str = "",
+) -> bytes:
+    """Render a document (header + HTML content) as PDF bytes.
+
+    `logo` is a data URI (or None to render without logo).
+    `watermark` is an optional text repeated on every page (e.g. for previews).
+    """
+    content = fix_empty_paragraphs_for_weasyprint(content)
     content = fix_table_widths_for_weasyprint(content)
     html = render_to_string(
         "gsl_notification/pdf/document.html",
         {
-            "doc_title": document.verbose_name,
-            "logo": get_logo_base64(document.modele.logo.url),
-            "alt_logo": document.modele.logo_alt_text,
-            "top_right_text": document.modele.top_right_text.strip(),
+            "doc_title": doc_title,
+            "logo": logo,
+            "alt_logo": alt_logo,
+            "top_right_text": top_right_text.strip(),
             "content": mark_safe(content),
             "qr_css_rules": mark_safe(qr_css_rules),
+            "watermark": watermark,
         },
     )
     return HTML(
@@ -615,6 +642,19 @@ def _render_document_as_pdf(document: GeneratedDocument, qr_css_rules) -> bytes:
         url_fetcher=DjangoURLFetcher(),
         base_url=settings.STATIC_ROOT,
     ).write_pdf()
+
+
+def logo_data_uri(logo) -> str | None:
+    """Return a data URI for a logo, stored (`FieldFile`) or just uploaded."""
+    if not logo:
+        return None
+    if isinstance(logo, FieldFile):
+        return get_logo_base64(logo.url)
+    mime_type = mimetypes.guess_type(logo.name)[0] or "image/png"
+    logo.seek(0)
+    encoded = base64.b64encode(logo.read()).decode("utf-8")
+    logo.seek(0)
+    return f"data:{mime_type};base64,{encoded}"
 
 
 def count_pdf_pages(pdf_bytes: bytes) -> int:
